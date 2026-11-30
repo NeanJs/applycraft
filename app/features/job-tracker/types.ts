@@ -19,6 +19,8 @@ export interface JobApplication {
   createdAt: string;
   updatedAt: string;
   appliedAt?: string | null;
+  followUpAt?: string | null;
+  interviewAt?: string | null;
 }
 
 export interface CreateJobInput {
@@ -30,4 +32,6 @@ export interface CreateJobInput {
   resumeVersionId?: string | null;
   notes?: string | null;
   appliedAt?: string | null;
+  followUpAt?: string | null;
+  interviewAt?: string | null;
 }

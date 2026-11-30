@@ -6,6 +6,7 @@ import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { JobTrackerView } from "@/app/features/job-tracker/components/JobTrackerView";
 import { useJobTrackerStore } from "@/app/features/job-tracker/store/useJobTrackerStore";
+import PageHeader from "@/app/components/workspace/PageHeader";
 
 export default function TrackerPage() {
   const { isSignedIn, isLoaded } = useUser();
@@ -40,23 +41,19 @@ export default function TrackerPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-gray-400">
-            Job tracker
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-gray-900">
-            Keep your applications moving.
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm text-gray-500">
-            Track every role you&apos;re pursuing, save tool outputs to a job
-            card, and keep the next step in view.
-          </p>
-        </div>
-        <Link href="/" className="text-sm text-gray-600">
-          ← Back home
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Job tracker"
+        title="Keep your applications moving."
+        description="Track every role you're pursuing, save tool outputs to a job card, and keep the next step in view."
+        actions={
+          <Link
+            href="/"
+            className="text-sm text-[var(--muted)] hover:text-[var(--brand-cobalt)]"
+          >
+            ← Back home
+          </Link>
+        }
+      />
 
       {jobs.length === 0 ? (
         <div className="mb-6 rounded-2xl border border-dashed border-gray-200 bg-gray-50 p-6 text-center">

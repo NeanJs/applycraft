@@ -18,7 +18,7 @@ export default async function Navbar() {
     : false;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--line)]/70 bg-white/80 backdrop-blur-xl">
+    <header className="brand-nav-surface sticky top-0 z-30 border-b border-[var(--line)]">
       <div className="relative mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
         <Link
           href={userId ? "/dashboard" : "/"}

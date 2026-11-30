@@ -3,39 +3,12 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import ThemeToggle from "./ThemeToggle";
-
-const tools = [
-  {
-    href: "/job-tracker",
-    title: "Job Tracker",
-    description: "Track every application and status in one place",
-  },
-  {
-    href: "/resume-tailor",
-    title: "Resume Tailor",
-    description: "Tailor your resume for any job posting",
-  },
-  {
-    href: "/ats-resume-checker",
-    title: "ATS Resume Checker",
-    description: "Check your resume against ATS requirements",
-  },
-  {
-    href: "/cover-letter-generator",
-    title: "Cover Letter Generator",
-    description: "Create a personalized cover letter",
-  },
-  {
-    href: "/resume-bullet-improver",
-    title: "Resume Bullet Improver",
-    description: "Rewrite your experience bullets",
-  },
-  {
-    href: "/resume-summary-generator",
-    title: "Resume Summary Generator",
-    description: "Create a professional resume summary",
-  },
-];
+import {
+  analyticsNavigationLink,
+  mobileToolLinks,
+  publicToolLinks,
+  workspacePrimaryLinks,
+} from "@/app/lib/navigation";
 
 export function NavPublic() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -49,6 +22,13 @@ export function NavPublic() {
           className="text-sm font-medium text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"
         >
           Start Here
+        </Link>
+
+        <Link
+          href="/pricing"
+          className="text-sm font-medium text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"
+        >
+          Pricing
         </Link>
 
         <ToolsDropdown />
@@ -85,9 +65,9 @@ export function NavPublic() {
       {menuOpen && (
         <div
           id="mobile-main-nav"
-          className="absolute left-0 right-0 top-16 z-40 flex flex-col gap-4 border-b border-[var(--line)] bg-white/95 px-5 py-5 shadow-lg backdrop-blur sm:hidden"
+          className="brand-nav-surface absolute left-0 right-0 top-16 z-40 flex flex-col gap-4 border-b border-[var(--line)] px-5 py-5 shadow-lg sm:hidden"
         >
-          <div className="rounded-xl border border-[var(--line)] bg-white px-3 py-3">
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
               Start
             </p>
@@ -98,14 +78,21 @@ export function NavPublic() {
             >
               Resume Tailor
             </Link>
+            <Link
+              href="/pricing"
+              onClick={() => setMenuOpen(false)}
+              className="mt-2 block text-sm font-medium text-[var(--brand-ink)]"
+            >
+              Pricing
+            </Link>
           </div>
 
-          <div className="rounded-xl border border-[var(--line)] bg-white px-3 py-3">
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
               Tools
             </p>
             <div className="space-y-1.5">
-              {tools.map((tool) => (
+              {mobileToolLinks.map((tool) => (
                 <Link
                   key={tool.href}
                   href={tool.href}
@@ -154,24 +141,21 @@ export function NavPublic() {
 export function NavAuth({ canSeeAnalytics = false }: { canSeeAnalytics?: boolean }) {
   return (
     <nav className="flex items-center gap-6">
-      <Link
-        href="/dashboard"
-        className="text-sm text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"
-      >
-        Dashboard
-      </Link>
-      <Link
-        href="/tracker"
-        className="text-sm text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"
-      >
-        Job Tracker
-      </Link>
-      {canSeeAnalytics && (
+      {workspacePrimaryLinks.map(({ href, label }) => (
         <Link
-          href="/analytics"
+          key={href}
+          href={href}
           className="text-sm text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"
         >
-          Analytics
+          {label}
+        </Link>
+      ))}
+      {canSeeAnalytics && (
+        <Link
+          href={analyticsNavigationLink.href}
+          className="text-sm text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"
+        >
+          {analyticsNavigationLink.label}
         </Link>
       )}
       <ToolsDropdown />
@@ -220,9 +204,9 @@ function ToolsDropdown() {
       </button>
 
       <div
-        className={`absolute left-0 top-full z-50 mt-3 w-72 rounded-xl border border-[var(--line)] bg-white p-2 shadow-xl ${open ? "block" : "hidden"}`}
+        className={`absolute left-0 top-full z-50 mt-3 w-72 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2 shadow-xl ${open ? "block" : "hidden"}`}
       >
-        {tools.map((tool) => (
+        {publicToolLinks.map((tool) => (
           <DropdownItem key={tool.href} {...tool} />
         ))}
       </div>

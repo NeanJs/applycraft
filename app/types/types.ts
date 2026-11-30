@@ -1,5 +1,6 @@
 import { JsonValue } from "@prisma/client/runtime/library";
 import type { JobRequirement } from "../lib/ai/quality";
+import type { PlanKey } from "../lib/billing/plans";
 
 export interface WorkExperience {
   company: string;
@@ -148,7 +149,7 @@ export function parseATSBreakdown(
   };
 }
 
-export type Plan = "anonymous" | "free" | "pro";
+export type Plan = "anonymous" | Lowercase<PlanKey>;
 
 type Status = "SAVED" | "APPLIED" | "INTERVIEW" | "OFFER" | "REJECTED";
 

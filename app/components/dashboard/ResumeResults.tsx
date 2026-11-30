@@ -222,7 +222,7 @@ export default function ResumeResults({
 
       {/* ── Optimized resume ── */}
       {!isPreview && (
-        <section className="px-8 py-7 border-b border-gray-100 bg-gray-50/60">
+        <section className="brand-subtle-surface px-8 py-7 border-b border-gray-100">
           <div className="flex justify-between items-start mb-5">
             <div>
               <p className="text-[10px] uppercase text-gray-400">
@@ -307,7 +307,7 @@ export default function ResumeResults({
 
       {/* ── What was improved ── */}
       {changesMade.length > 0 && (
-        <section className="px-8 py-7 border-b border-gray-100 bg-gray-50/60">
+        <section className="brand-subtle-surface px-8 py-7 border-b border-gray-100">
           <p className="text-[10px] uppercase text-gray-400">Improvements</p>
           <h2 className="text-sm font-semibold mb-3 text-gray-600">
             What was improved

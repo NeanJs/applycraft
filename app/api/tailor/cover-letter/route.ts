@@ -17,6 +17,13 @@ import {
   AIOutputValidationError,
 } from "@/app/lib/ai/quality";
 import { ParseClaudeResponseError } from "@/app/lib/ai/parser";
+import {
+  consumeReservedCredits,
+  InsufficientCreditsError,
+  refundReservedCredits,
+  reserveCredits,
+  type CreditReservation,
+} from "@/app/lib/billing/credits";
 
 const PROMPT_VERSION = "v5-resume-metadata";
 
@@ -28,6 +35,8 @@ type CoverLetterResultData = {
 export async function POST(req: Request) {
   const startedAt = performance.now();
   let llmMs = 0;
+  let creditReservation: CreditReservation | null = null;
+  let creditUserId: string | null = null;
 
   let body: unknown;
   try {
@@ -88,6 +97,36 @@ export async function POST(req: Request) {
     hash: requestHash,
   });
 
+  const { userId } = await auth();
+  const dbUser = userId ? await syncUser() : null;
+  if (dbUser && !cached) {
+    const idempotencyKey =
+      req.headers.get("x-applycraft-idempotency-key")?.trim() ||
+      `cover-letter:${requestHash}`;
+    creditUserId = dbUser.id;
+    try {
+      creditReservation = await reserveCredits(
+        dbUser.id,
+        "coverLetterGeneration",
+        idempotencyKey,
+      );
+    } catch (error) {
+      if (error instanceof InsufficientCreditsError) {
+        return Response.json(
+          {
+            error: "insufficient_credits",
+            message: "Not enough AI credits remain in this allowance period.",
+            available: error.available,
+            required: error.required,
+            resetAt: error.resetAt.toISOString(),
+          },
+          { status: 402 },
+        );
+      }
+      throw error;
+    }
+  }
+
   let result: {
     mode: typeof TAILOR_MODES.COVER_LETTER_ONLY;
     data: CoverLetterResultData;
@@ -144,6 +183,9 @@ export async function POST(req: Request) {
           };
         });
   } catch (error) {
+    if (creditReservation && creditUserId) {
+      await refundReservedCredits(creditUserId, creditReservation.id).catch(() => {});
+    }
     if (
       error instanceof AIOutputValidationError ||
       error instanceof ParseClaudeResponseError
@@ -166,10 +208,8 @@ export async function POST(req: Request) {
 
   const totalMs = performance.now() - startedAt;
 
-  const { userId } = await auth();
-  if (userId && resumeId) {
-    const dbUser = await syncUser();
-    if (dbUser) {
+  if (dbUser && resumeId) {
+    try {
       await prisma.resume.updateMany({
         where: {
           id: resumeId,
@@ -179,7 +219,16 @@ export async function POST(req: Request) {
           coverLetter,
         },
       });
+    } catch (error) {
+      if (creditReservation && creditUserId) {
+        await refundReservedCredits(creditUserId, creditReservation.id).catch(() => {});
+      }
+      throw error;
     }
+  }
+
+  if (creditReservation && creditUserId) {
+    await consumeReservedCredits(creditUserId, creditReservation.id);
   }
 
   logAIRequestMetric({

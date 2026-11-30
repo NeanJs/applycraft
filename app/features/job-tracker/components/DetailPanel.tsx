@@ -8,6 +8,13 @@ import { formatDate, STATUS_META } from "@/app/features/job-tracker/constants";
 import { useJobTrackerStore } from "@/app/features/job-tracker/store/useJobTrackerStore";
 import type { JobApplication, JobStatus } from "@/app/features/job-tracker/types";
 
+function formatDateTime(value: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
 function CompanyInitials({ company }: { company: string | null }) {
   if (!company) return null;
   const initials = company
@@ -117,6 +124,28 @@ function DetailPanelContent({ selectedJob }: { selectedJob: JobApplication }) {
             </p>
             <p className="text-sm text-gray-700">{formatDate(selectedJob.createdAt)}</p>
           </div>
+
+          {selectedJob.followUpAt ? (
+            <div>
+              <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-gray-400">
+                <Clock className="h-3 w-3" /> Follow-up reminder
+              </p>
+              <p className="text-sm text-gray-700">
+                {formatDateTime(selectedJob.followUpAt)}
+              </p>
+            </div>
+          ) : null}
+
+          {selectedJob.interviewAt ? (
+            <div>
+              <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-gray-400">
+                <Clock className="h-3 w-3" /> Interview
+              </p>
+              <p className="text-sm text-gray-700">
+                {formatDateTime(selectedJob.interviewAt)}
+              </p>
+            </div>
+          ) : null}
 
           {selectedJob.jobUrl ? (
             <div>

@@ -3,6 +3,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { prisma } from "@/app/lib/prisma";
 import { canAccessAnalytics } from "@/app/lib/internal-access";
+import PageHeader from "@/app/components/workspace/PageHeader";
 
 const EVENT = {
   started: "event:tool_started",
@@ -272,23 +273,19 @@ export default async function AnalyticsPage({
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-10">
-      <div className="mb-8 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-gray-400">
-            Product analytics
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-gray-900">
-            Funnel performance (first-party)
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm text-gray-500">
-            Internal events captured inside your own database over the last {selectedDays} days,
-            no external analytics vendor required.
-          </p>
-        </div>
-        <Link href="/dashboard" className="text-sm text-gray-600">
-          ← Back to dashboard
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Product analytics"
+        title="Funnel performance (first-party)"
+        description={`Internal events captured inside your own database over the last ${selectedDays} days, no external analytics vendor required.`}
+        actions={
+          <Link
+            href="/dashboard"
+            className="text-sm text-[var(--muted)] hover:text-[var(--brand-cobalt)]"
+          >
+            ← Back to dashboard
+          </Link>
+        }
+      />
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium uppercase tracking-wider text-gray-400">

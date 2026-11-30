@@ -68,20 +68,20 @@ export default function ResumeList({
         {resumes.map((resume) => (
           <div
             key={resume.id}
-            className="group border border-gray-200 rounded-xl px-6 py-5 flex items-center justify-between hover:border-gray-400 hover:bg-gray-50 transition-all"
+            className="group flex items-center justify-between rounded-xl border border-[var(--line)] px-6 py-5 transition-all hover:bg-[var(--brand-warm-white)]"
           >
             <div className="flex items-center gap-4 min-w-0">
-              <div className="w-9 h-9 rounded-lg border border-gray-200 bg-white flex items-center justify-center text-gray-300 group-hover:text-gray-500 group-hover:border-gray-300 transition-colors shrink-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] transition-colors">
                 <span>
                   {getResumeDisplayTitle(resume.title, resume.generations[0]).charAt(0)}
                 </span>
               </div>
 
               <div className="min-w-0">
-                <p className="text-sm font-medium text-gray-900 truncate">
+                <p className="truncate text-sm font-medium text-[var(--brand-ink)]">
                   {getResumeDisplayTitle(resume.title, resume.generations[0])}
                 </p>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="mt-0.5 text-xs text-[var(--muted)]">
                   Generated {formatDateTime(resume.createdAt)}
                 </p>
               </div>
@@ -90,13 +90,13 @@ export default function ResumeList({
             <div className="flex items-center gap-2 ml-4 shrink-0">
               <Link
                 href={`/resume/${resume.id}`}
-                className="text-xs font-medium text-gray-600 border border-gray-200 px-3 py-1.5 rounded-lg hover:border-gray-400 hover:text-gray-900 transition-colors"
+                className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--brand-ink)] transition-colors hover:bg-[var(--brand-soft-cobalt)]"
               >
                 Open →
               </Link>
               <button
                 onClick={() => setPendingDelete(resume)}
-                className="text-xs font-medium text-red-500 border border-red-200 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-colors"
+                className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--error)] transition-colors hover:bg-[var(--brand-soft-cobalt)]"
               >
                 Delete
               </button>

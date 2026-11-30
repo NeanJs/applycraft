@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { currentUser } from "@clerk/nextjs/server";
-import DashboardSidebar from "../components/DashboardSidebar";
+import WorkspaceShell from "@/app/components/workspace/WorkspaceShell";
 import { canAccessAnalytics } from "@/app/lib/internal-access";
 
 export default async function ProtectedLayout({
@@ -24,9 +24,8 @@ export default async function ProtectedLayout({
     : false;
 
   return (
-    <div className="min-h-screen bg-[var(--brand-warm-white)]">
-      <DashboardSidebar canSeeAnalytics={canSeeAnalytics} isSignedIn />
-      <main className="min-h-screen min-w-0 md:pl-64">{children}</main>
-    </div>
+    <WorkspaceShell canSeeAnalytics={canSeeAnalytics}>
+      {children}
+    </WorkspaceShell>
   );
 }

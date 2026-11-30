@@ -23,6 +23,14 @@ import { handleError } from "@/app/lib/errorHandler";
 import type { JobMetadata } from "@/app/types/tailor";
 import { ParseClaudeResponseError } from "@/app/lib/ai/parser";
 import {
+  consumeReservedCredits,
+  InsufficientCreditsError,
+  refundReservedCredits,
+  reserveCredits,
+  type CreditReservation,
+} from "@/app/lib/billing/credits";
+import type { CreditFeatureKey } from "@/app/lib/billing/plans";
+import {
   AIOutputValidationError,
   MAX_JOB_DESCRIPTION_CHARS,
   MAX_RESUME_CHARS,
@@ -84,6 +92,8 @@ export async function POST(req: Request) {
   const startedAt = performance.now();
   let llmMs = 0;
   let dbMs = 0;
+  let creditReservation: CreditReservation | null = null;
+  let creditUserId: string | null = null;
   try {
     let body: unknown;
     try {
@@ -204,6 +214,41 @@ export async function POST(req: Request) {
       hash: requestHash,
     });
 
+    if (dbUser && !cached) {
+      const featureKeyByMode: Record<TailorMode, CreditFeatureKey> = {
+        [TAILOR_MODES.FULL_OPTIMIZER]: "resumeTailoring",
+        [TAILOR_MODES.ATS_ONLY]: "atsAnalysis",
+        [TAILOR_MODES.COVER_LETTER_ONLY]: "coverLetterGeneration",
+        [TAILOR_MODES.BULLET_IMPROVER]: "bulletImprovement",
+        [TAILOR_MODES.SUMMARY_ONLY]: "resumeSummaryGeneration",
+      };
+      const idempotencyKey =
+        req.headers.get("x-applycraft-idempotency-key")?.trim() ||
+        `tailor:${requestHash}`;
+      creditUserId = dbUser.id;
+      try {
+        creditReservation = await reserveCredits(
+          dbUser.id,
+          featureKeyByMode[mode],
+          idempotencyKey,
+        );
+      } catch (error) {
+        if (error instanceof InsufficientCreditsError) {
+          return Response.json(
+            {
+              error: "insufficient_credits",
+              message: "Not enough AI credits remain in this allowance period.",
+              available: error.available,
+              required: error.required,
+              resetAt: error.resetAt.toISOString(),
+            },
+            { status: 402 },
+          );
+        }
+        throw error;
+      }
+    }
+
     let result: {
       mode: TailorMode;
       data: TailorResultData;
@@ -316,6 +361,10 @@ export async function POST(req: Request) {
       dbMs = performance.now() - dbStart;
     }
 
+    if (creditReservation && creditUserId) {
+      await consumeReservedCredits(creditUserId, creditReservation.id);
+    }
+
     const coverLetterPending =
       mode === TAILOR_MODES.FULL_OPTIMIZER &&
       (!(result.data.coverLetter as string | undefined) ||
@@ -358,6 +407,9 @@ export async function POST(req: Request) {
       cacheHit,
     });
   } catch (error) {
+    if (creditReservation && creditUserId) {
+      await refundReservedCredits(creditUserId, creditReservation.id).catch(() => {});
+    }
     handleError(error, "Tailor API failed.");
 
     const totalMs = performance.now() - startedAt;

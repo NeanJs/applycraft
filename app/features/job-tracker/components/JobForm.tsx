@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useJobTrackerStore } from "@/app/features/job-tracker/store/useJobTrackerStore";
 import type { CreateJobInput, JobApplication, JobStatus } from "@/app/features/job-tracker/types";
+import {
+  toISOStringFromLocalDateTimeInput,
+  toLocalDateTimeInput,
+} from "@/app/lib/tracker/date-time";
 
 interface JobFormProps {
   job?: JobApplication | null;
@@ -23,6 +27,8 @@ const DEFAULT_FORM: CreateJobInput = {
   notes: "",
   status: "SAVED",
   appliedAt: undefined,
+  followUpAt: undefined,
+  interviewAt: undefined,
 };
 
 export function JobForm({ job, onSubmit }: JobFormProps) {
@@ -41,6 +47,8 @@ export function JobForm({ job, onSubmit }: JobFormProps) {
       status: job.status,
       resumeVersionId: job.resumeVersionId ?? undefined,
       appliedAt: job.appliedAt ?? undefined,
+      followUpAt: toLocalDateTimeInput(job.followUpAt),
+      interviewAt: toLocalDateTimeInput(job.interviewAt),
     };
   }, [job]);
   const [form, setForm] = useState<CreateJobInput>(initialForm);
@@ -83,6 +91,8 @@ export function JobForm({ job, onSubmit }: JobFormProps) {
       notes: form.notes?.trim() || null,
       resumeVersionId: form.resumeVersionId?.trim() || null,
       appliedAt: form.appliedAt?.trim() || null,
+      followUpAt: toISOStringFromLocalDateTimeInput(form.followUpAt),
+      interviewAt: toISOStringFromLocalDateTimeInput(form.interviewAt),
     };
 
     if (job) {
@@ -106,6 +116,37 @@ export function JobForm({ job, onSubmit }: JobFormProps) {
         <label className="space-y-2 text-sm text-gray-700">
           <span className="font-medium">Role</span>
           <input autoComplete="organization-title" value={form.role ?? ""} onChange={(event) => setForm((value) => ({ ...value, role: event.target.value }))} className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm" placeholder="Product Engineer" />
+        </label>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <label className="space-y-2 text-sm text-gray-700">
+          <span className="font-medium">Follow-up reminder</span>
+          <input
+            type="datetime-local"
+            value={form.followUpAt ?? ""}
+            onChange={(event) =>
+              setForm((value) => ({
+                ...value,
+                followUpAt: event.target.value,
+              }))
+            }
+            className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"
+          />
+        </label>
+        <label className="space-y-2 text-sm text-gray-700">
+          <span className="font-medium">Interview date and time</span>
+          <input
+            type="datetime-local"
+            value={form.interviewAt ?? ""}
+            onChange={(event) =>
+              setForm((value) => ({
+                ...value,
+                interviewAt: event.target.value,
+              }))
+            }
+            className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"
+          />
         </label>
       </div>
 

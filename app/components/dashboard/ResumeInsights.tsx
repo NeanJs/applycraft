@@ -19,35 +19,41 @@ export default function ResumeInsights({ resumes }: ResumeInsightProps) {
   const improvement = averageAfter - averageBefore;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-10">
-      <div className="bg-white border border-zinc-200 rounded-2xl p-5">
-        <p className="text-xs uppercase tracking-widest text-zinc-400">
+    <div className="mb-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
+        <p className="text-xs uppercase tracking-widest text-[var(--muted)]">
           Resumes Optimized
         </p>
 
-        <p className="text-3xl font-semibold mt-3">{resumes.length}</p>
+        <p className="mt-3 text-3xl font-semibold text-[var(--brand-ink)]">
+          {resumes.length}
+        </p>
       </div>
-      <div className="bg-white border border-zinc-200 rounded-2xl p-5">
-        <p className="text-xs uppercase tracking-widest text-zinc-400">
+      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
+        <p className="text-xs uppercase tracking-widest text-[var(--muted)]">
           Average estimated match
         </p>
 
         <div className="flex items-end gap-2 mt-3">
-          <span className="text-3xl font-semibold">{averageAfter}%</span>
+          <span className="text-3xl font-semibold text-[var(--brand-ink)]">
+            {averageAfter}%
+          </span>
 
-          <span className="text-sm text-emerald-600 mb-1">
+          <span className="mb-1 text-sm text-[var(--success)]">
             {improvement > 0 ? "+" : ""}
             {improvement}%
           </span>
         </div>
       </div>
 
-      <div className="bg-white border border-zinc-200 rounded-2xl p-5">
-        <p className="text-xs uppercase tracking-widest text-zinc-400">
+      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
+        <p className="text-xs uppercase tracking-widest text-[var(--muted)]">
           Average starting estimate
         </p>
 
-        <p className="text-3xl font-semibold mt-3">{averageBefore}%</p>
+        <p className="mt-3 text-3xl font-semibold text-[var(--brand-ink)]">
+          {averageBefore}%
+        </p>
       </div>
     </div>
   );
