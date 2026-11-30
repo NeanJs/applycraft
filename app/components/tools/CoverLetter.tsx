@@ -16,7 +16,7 @@ export default function CoverLetter({ text }: { text: string }) {
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white overflow-hidden shadow-sm">
-      <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 bg-gray-50/60">
+      <div className="brand-subtle-surface flex items-center justify-between px-5 py-3 border-b border-gray-100">
         <div className="flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
           <span className="text-xs font-medium text-gray-500">

@@ -139,7 +139,7 @@ export default function ToolSeoContent({
               {sections.map((section, index) => (
                 <details
                   key={section.heading}
-                  className="group rounded-2xl border border-[var(--line)] bg-white/85"
+                  className="brand-surface-translucent group rounded-2xl border border-[var(--line)]"
                   open={index === 0}
                   onToggle={(event) => {
                     const element = event.currentTarget;

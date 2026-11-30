@@ -10,11 +10,13 @@
   "test:ai-quality": "node --test app/lib/ai/quality.test.mjs",
   "test:resume-export": "node --test app/services/services.test.mjs",
   "test:tracker-validation": "node --test app/lib/tracker/validation.test.mjs",
+  "test:billing-entitlements": "node --test app/lib/billing/entitlements.test.mjs",
   "check:types": "tsc --noEmit",
   "check:lint": "npm run lint",
   "check:ai": "npm run test:ai-quality",
-  "check": "npm run check:types && npm run check:lint && npm run check:ai && npm run test:resume-export && npm run test:tracker-validation",
+  "check": "npm run check:types && npm run check:lint && npm run check:ai && npm run test:resume-export && npm run test:tracker-validation && npm run test:billing-entitlements",
   "check:full": "npm run check && npm run build",
+  "db:seed": "node prisma/seed.mjs",
   "postinstall": "prisma generate"
 },
   "dependencies": {
@@ -59,5 +61,8 @@
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.mjs"
   }
 }

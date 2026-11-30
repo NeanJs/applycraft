@@ -181,7 +181,7 @@ export default function ImprovedBulletsPage() {
             <button
               key="add-jd"
               onClick={() => setShowJD(true)}
-              className="flex items-center justify-center gap-2 h-full min-h-50 border border-dashed border-gray-200 rounded-2xl text-sm text-gray-400 hover:border-gray-300 hover:text-gray-600 transition-colors bg-gray-50/50"
+              className="brand-subtle-surface flex items-center justify-center gap-2 h-full min-h-50 border border-dashed border-gray-200 rounded-2xl text-sm text-gray-400 hover:border-gray-300 hover:text-gray-600 transition-colors"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
                 <path

@@ -3,6 +3,9 @@ import ResumeList from "@/app/components/dashboard/ResumeLists";
 import { GenerationType } from "@prisma/client";
 import ResumeInsights from "./ResumeInsights";
 import RecentActivity from "./RecentActivity";
+import PageHeader from "@/app/components/workspace/PageHeader";
+import ApplicationInsights from "./ApplicationInsights";
+import ScheduledApplications from "./ScheduledApplications";
 
 type Resume = {
   id: string;
@@ -28,11 +31,33 @@ type Generation = {
 export default function DashboardUI({
   resumes,
   generations,
+  applicationStats,
+  followUps,
+  upcomingInterviews,
   firstName,
 }: {
   resumes: Resume[];
   firstName: string;
   generations: Generation[];
+  applicationStats: {
+    total: number;
+    interviews: number;
+    offers: number;
+  };
+  followUps: {
+    id: string;
+    company: string | null;
+    role: string | null;
+    followUpAt: Date | null;
+    interviewAt: Date | null;
+  }[];
+  upcomingInterviews: {
+    id: string;
+    company: string | null;
+    role: string | null;
+    followUpAt: Date | null;
+    interviewAt: Date | null;
+  }[];
 }) {
   function formatDate(date: Date) {
     return new Intl.DateTimeFormat("en-US", {
@@ -43,71 +68,65 @@ export default function DashboardUI({
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900">
-      <main className="max-w-5xl mx-auto px-6 py-12">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4 mb-10">
-          <div>
-            <p className="text-xs font-medium text-zinc-400 uppercase tracking-widest mb-2">
-              Dashboard
-            </p>
+    <div className="min-h-screen bg-[var(--brand-warm-white)] text-[var(--brand-ink)]">
+      <div className="mx-auto max-w-5xl px-6 py-12">
+        <PageHeader
+          eyebrow="Dashboard"
+          title={`Good to see you, ${firstName}.`}
+          description={
+            resumes.length === 0
+              ? "Create your first AI-powered resume and start applying."
+              : `You have ${resumes.length} tailored resume${
+                  resumes.length > 1 ? "s" : ""
+                } ready.`
+          }
+          className="mb-10"
+          actions={
+            <>
+              <Link
+                href="/resume-tailor"
+                className="brand-button-primary whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium transition"
+              >
+                + Tailor Resume
+              </Link>
+              <Link
+                href="/tracker"
+                className="rounded-xl border border-[var(--line)] px-4 py-2.5 text-sm font-medium text-[var(--brand-ink)] transition hover:bg-[var(--brand-soft-cobalt)]"
+              >
+                Open Job Tracker
+              </Link>
+            </>
+          }
+        />
 
-            <h1 className="text-3xl font-semibold tracking-tight">
-              Good to see you, {firstName}.
-            </h1>
-
-            <p className="mt-2 text-sm text-zinc-500">
-              {resumes.length === 0
-                ? "Create your first AI-powered resume and start applying."
-                : `You have ${resumes.length} tailored resume${
-                    resumes.length > 1 ? "s" : ""
-                  } ready.`}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/resume-tailor"
-              className="bg-zinc-900 text-white px-4 py-2.5 rounded-xl text-sm font-medium hover:bg-zinc-700 transition whitespace-nowrap"
-            >
-              + Tailor Resume
-            </Link>
-            <Link
-              href="/tracker"
-              className="rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-medium text-zinc-700 transition hover:border-zinc-400 hover:text-zinc-900"
-            >
-              Open Job Tracker
-            </Link>
-          </div>
-        </div>
-
-        {/* Quick Stats */}
-
+        <ApplicationInsights stats={applicationStats} />
+        <ScheduledApplications
+          followUps={followUps}
+          upcomingInterviews={upcomingInterviews}
+        />
         <ResumeInsights resumes={resumes} />
 
         <RecentActivity initialItems={generations} />
 
-        {/* Resume Section */}
         <section>
           <div className="flex items-center justify-between mb-5">
-            <h2 className="text-lg font-semibold">Your resumes</h2>
-
-            {resumes.length > 0 && (
-              <span className="text-xs text-zinc-400">
-                {resumes.length} total
-              </span>
-            )}
+            <h2 className="text-lg font-semibold">Recent resumes</h2>
+            <Link
+              href="/resume-studio"
+              className="text-sm font-medium text-[var(--brand-cobalt)] hover:underline"
+            >
+              Open Resume Studio
+            </Link>
           </div>
 
           {resumes.length > 0 ? (
-            <ResumeList resumes={resumes} />
+            <ResumeList resumes={resumes.slice(0, 5)} />
           ) : (
             <div
               className="
-              bg-white
+              bg-[var(--surface)]
               border
-              border-dashed
-              border-zinc-200
+              border-dashed border-[var(--line)]
               rounded-2xl
               py-20
               flex
@@ -122,13 +141,12 @@ export default function DashboardUI({
                 w-12
                 h-12
                 rounded-xl
-                bg-zinc-50
-                border
-                border-zinc-200
+                bg-[var(--brand-warm-white)]
+                border border-[var(--line)]
                 flex
                 items-center
                 justify-center
-                text-zinc-400
+                text-[var(--muted)]
                 mb-5
               "
               >
@@ -140,7 +158,7 @@ export default function DashboardUI({
               <p
                 className="
                 text-sm
-                text-zinc-400
+                text-[var(--muted)]
                 mt-2
                 max-w-sm
               "
@@ -153,14 +171,13 @@ export default function DashboardUI({
                 href="/resume-tailor"
                 className="
                   mt-6
-                  bg-zinc-900
-                  text-white
+                  brand-button-primary
                   px-5
                   py-2.5
                   rounded-xl
                   text-sm
                   font-medium
-                  hover:bg-zinc-700
+                  hover:bg-[var(--brand-cobalt-hover)]
                   transition
                 "
               >
@@ -172,11 +189,11 @@ export default function DashboardUI({
 
         {/* Footer info */}
         {resumes.length > 0 && (
-          <p className="text-xs text-zinc-400 text-center mt-10">
+          <p className="mt-10 text-center text-xs text-[var(--muted)]">
             Last updated {formatDate(resumes[0].updatedAt)}
           </p>
         )}
-      </main>
+      </div>
     </div>
   );
 }

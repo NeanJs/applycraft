@@ -13,6 +13,16 @@ const { outputText } = ts.transpileModule(source, {
 const validation = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
+const dateTimeSource = readFileSync(new URL("./date-time.ts", import.meta.url), "utf8");
+const { outputText: dateTimeOutput } = ts.transpileModule(dateTimeSource, {
+  compilerOptions: {
+    module: ts.ModuleKind.ES2022,
+    target: ts.ScriptTarget.ES2022,
+  },
+});
+const dateTime = await import(
+  `data:text/javascript;base64,${Buffer.from(dateTimeOutput).toString("base64")}`
+);
 
 describe("tracker request validation", () => {
   it("accepts only JSON objects and handles malformed JSON", async () => {
@@ -65,5 +75,17 @@ describe("tracker request validation", () => {
       valid: false,
     });
     assert.deepEqual(validation.parseOptionalDate(123), { valid: false });
+  });
+
+  it("round-trips local scheduling inputs to the same UTC instant", () => {
+    const instant = "2026-07-14T18:45:00.000Z";
+    const localInput = dateTime.toLocalDateTimeInput(instant);
+
+    assert.equal(
+      dateTime.toISOStringFromLocalDateTimeInput(localInput),
+      instant,
+    );
+    assert.equal(dateTime.toLocalDateTimeInput(null), "");
+    assert.equal(dateTime.toISOStringFromLocalDateTimeInput(""), null);
   });
 });

@@ -84,13 +84,17 @@ export async function POST(req: Request) {
   const jobDescription = parseOptionalString(body.jobDescription);
   const resumeVersionId = parseOptionalString(body.resumeVersionId);
   const notes = parseOptionalString(body.notes);
+  const followUpAt = parseOptionalDate(body.followUpAt);
+  const interviewAt = parseOptionalDate(body.interviewAt);
   if (
     !company.valid ||
     !role.valid ||
     !jobUrl.valid ||
     !jobDescription.valid ||
     !resumeVersionId.valid ||
-    !notes.valid
+    !notes.valid ||
+    !followUpAt.valid ||
+    !interviewAt.valid
   ) {
     return Response.json({ error: "Invalid request fields." }, { status: 400 });
   }
@@ -121,6 +125,8 @@ export async function POST(req: Request) {
       status: parsedStatus,
       resumeVersionId: resumeVersionId.value,
       notes: notes.value,
+      followUpAt: followUpAt.value,
+      interviewAt: interviewAt.value,
     },
     include: {
       resumeVersion: {
@@ -165,6 +171,8 @@ export async function PATCH(req: Request) {
     notes?: string | null;
     resumeVersionId?: string | null;
     appliedAt?: Date | null;
+    followUpAt?: Date | null;
+    interviewAt?: Date | null;
   } = {};
 
   if (hasOwn("status")) {
@@ -232,6 +240,20 @@ export async function PATCH(req: Request) {
       return Response.json({ error: "Invalid applied date value." }, { status: 400 });
     }
     appliedAt = parsed.value;
+  }
+  if (hasOwn("followUpAt")) {
+    const parsed = parseOptionalDate(body.followUpAt);
+    if (!parsed.valid) {
+      return Response.json({ error: "Invalid follow-up date value." }, { status: 400 });
+    }
+    updateData.followUpAt = parsed.value;
+  }
+  if (hasOwn("interviewAt")) {
+    const parsed = parseOptionalDate(body.interviewAt);
+    if (!parsed.valid) {
+      return Response.json({ error: "Invalid interview date value." }, { status: 400 });
+    }
+    updateData.interviewAt = parsed.value;
   }
 
   const existing = await prisma.jobApplication.findFirst({

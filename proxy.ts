@@ -5,7 +5,11 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/resume/(.*)/print",
+  "/pricing",
+  "/terms",
+  "/privacy",
   // tools
+  "/job-tracker(.*)",
   "/resume-tailor(.*)",
   "/ats-resume-checker(.*)",
   "/cover-letter-generator(.*)",

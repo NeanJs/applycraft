@@ -1,6 +1,7 @@
 import { prisma } from "@/app/lib/prisma";
 import { currentUser } from "@clerk/nextjs/server";
 import DashboardUI from "@/app/components/dashboard/DashboardUI";
+import { JobApplicationStatus } from "@prisma/client";
 
 async function getResumes(userId: string) {
   return prisma.resume.findMany({
@@ -44,6 +45,65 @@ async function getRecentGenerations(userId: string) {
     },
   });
 }
+
+async function getApplicationDashboardData(userId: string) {
+  const now = new Date();
+  const nextSevenDays = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const nextThirtyDays = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+  const [groupedCounts, followUps, upcomingInterviews] = await Promise.all([
+    prisma.jobApplication.groupBy({
+      by: ["status"],
+      where: { userId },
+      _count: { _all: true },
+    }),
+    prisma.jobApplication.findMany({
+      where: {
+        userId,
+        followUpAt: { lte: nextSevenDays },
+        status: { not: JobApplicationStatus.REJECTED },
+      },
+      orderBy: { followUpAt: "asc" },
+      take: 5,
+      select: {
+        id: true,
+        company: true,
+        role: true,
+        followUpAt: true,
+        interviewAt: true,
+      },
+    }),
+    prisma.jobApplication.findMany({
+      where: {
+        userId,
+        status: { not: JobApplicationStatus.REJECTED },
+        interviewAt: { gte: now, lte: nextThirtyDays },
+      },
+      orderBy: { interviewAt: "asc" },
+      take: 5,
+      select: {
+        id: true,
+        company: true,
+        role: true,
+        followUpAt: true,
+        interviewAt: true,
+      },
+    }),
+  ]);
+  const countFor = (status: JobApplicationStatus) =>
+    groupedCounts.find((group) => group.status === status)?._count._all ?? 0;
+
+  return {
+    stats: {
+      total: groupedCounts.reduce((total, group) => total + group._count._all, 0),
+      interviews: countFor(JobApplicationStatus.INTERVIEW),
+      offers: countFor(JobApplicationStatus.OFFER),
+    },
+    followUps,
+    upcomingInterviews,
+  };
+}
+
 export async function getDbUser(clerkId: string) {
   return prisma.user.findUnique({
     where: { clerkId },
@@ -62,9 +122,10 @@ export default async function DashboardPage() {
     return null;
   }
 
-  const [resumes, generations] = await Promise.all([
+  const [resumes, generations, applicationData] = await Promise.all([
     getResumes(dbUser.id),
     getRecentGenerations(dbUser.id),
+    getApplicationDashboardData(dbUser.id),
   ]);
 
   const firstName = clerkUser?.firstName ?? "there";
@@ -74,6 +135,9 @@ export default async function DashboardPage() {
       <DashboardUI
         resumes={resumes}
         generations={generations}
+        applicationStats={applicationData.stats}
+        followUps={applicationData.followUps}
+        upcomingInterviews={applicationData.upcomingInterviews}
         firstName={firstName ?? "there"}
       />
     </>

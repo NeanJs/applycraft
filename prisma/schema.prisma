@@ -24,6 +24,60 @@ enum JobApplicationStatus {
   REJECTED
 }
 
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+  INCOMPLETE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum BillingEventProcessingStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+enum CreditTransactionStatus {
+  RESERVED
+  CONSUMED
+  REFUNDED
+}
+
+model BillingPlan {
+  id               String           @id @default(cuid())
+  key              String           @unique
+  name             String
+  description      String?
+  billingInterval  BillingInterval?
+  currency         String           @default("CAD")
+  priceMinor       Int              @default(0)
+  monthlyAiCredits Int
+  featureConfig    Json             @default("{}")
+  active           Boolean          @default(true)
+  displayOrder     Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([active, displayOrder])
+  @@index([key, active])
+}
+
 model User {
   id      String @id @default(cuid())
   clerkId String @unique
@@ -32,10 +86,15 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  resumes          Resume[]
-  generations      Generation[]
-  jobApplications  JobApplication[]
-  anonGenerations  AnonGeneration[]
+  resumes            Resume[]
+  generations        Generation[]
+  jobApplications    JobApplication[]
+  anonGenerations    AnonGeneration[]
+  billingCustomers   BillingCustomer[]
+  subscriptions      Subscription[]
+  invoices           Invoice[]
+  creditPeriods      AiCreditPeriod[]
+  creditTransactions AiCreditTransaction[]
 }
 
 //
@@ -70,9 +129,9 @@ model Resume {
   // OPTIONAL QUALITY CONTROL
   confidenceScore Float?
 
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  generations Generation[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  generations     Generation[]
   jobApplications JobApplication[]
 
   @@index([userId])
@@ -113,22 +172,26 @@ model JobApplication {
   userId String
   user   User   @relation(fields: [userId], references: [id])
 
-  company      String?
-  role         String?
-  jobUrl       String?
+  company        String?
+  role           String?
+  jobUrl         String?
   jobDescription String?
-  status       JobApplicationStatus @default(SAVED)
+  status         JobApplicationStatus @default(SAVED)
 
   resumeVersionId String?
   resumeVersion   Resume? @relation(fields: [resumeVersionId], references: [id])
 
-  notes     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  appliedAt DateTime?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  appliedAt   DateTime?
+  followUpAt  DateTime?
+  interviewAt DateTime?
 
   @@index([userId])
   @@index([status])
+  @@index([userId, followUpAt])
+  @@index([userId, interviewAt])
 }
 
 model Generation {
@@ -153,4 +216,136 @@ model Generation {
 
   @@index([userId])
   @@index([resumeId])
+}
+
+model BillingCustomer {
+  id                 String   @id @default(cuid())
+  userId             String
+  provider           String
+  providerCustomerId String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  subscriptions Subscription[]
+
+  @@unique([userId, provider])
+  @@unique([provider, providerCustomerId])
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  userId                 String
+  billingCustomerId      String?
+  planKey                String
+  billingInterval        BillingInterval
+  status                 SubscriptionStatus @default(INCOMPLETE)
+  trialStart             DateTime?
+  trialEnd               DateTime?
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  canceledAt             DateTime?
+  endedAt                DateTime?
+  provider               String?
+  providerSubscriptionId String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  billingCustomer BillingCustomer? @relation(fields: [billingCustomerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  invoices        Invoice[]
+
+  @@unique([provider, providerSubscriptionId])
+  @@index([userId, status])
+  @@index([status, currentPeriodEnd])
+  @@index([userId, createdAt])
+  @@index([billingCustomerId])
+  @@index([status])
+}
+
+model Invoice {
+  id                String        @id @default(cuid())
+  userId            String
+  subscriptionId    String?
+  provider          String
+  providerInvoiceId String?
+  /// Integer minor currency units (for example, cents), never decimal amounts.
+  amountDue         Int
+  amountPaid        Int           @default(0)
+  currency          String        @default("CAD")
+  status            InvoiceStatus @default(DRAFT)
+  description       String?
+  hostedInvoiceUrl  String?
+  periodStart       DateTime?
+  periodEnd         DateTime?
+  dueDate           DateTime?
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@unique([provider, providerInvoiceId])
+  @@index([userId, createdAt])
+  @@index([subscriptionId])
+  @@index([status])
+}
+
+model BillingEvent {
+  id              String                       @id @default(cuid())
+  provider        String
+  providerEventId String
+  eventType       String
+  status          BillingEventProcessingStatus @default(RECEIVED)
+  /// Store only redacted event data; never card data or payment credentials.
+  payload         Json?
+  attemptCount    Int                          @default(0)
+  processedAt     DateTime?
+  lastError       String?
+  createdAt       DateTime                     @default(now())
+  updatedAt       DateTime                     @updatedAt
+
+  @@unique([provider, providerEventId])
+  @@index([status, createdAt])
+}
+
+model AiCreditPeriod {
+  id              String   @id @default(cuid())
+  userId          String
+  periodStart     DateTime
+  periodEnd       DateTime
+  planKey         String
+  allowance       Int
+  creditsUsed     Int      @default(0)
+  creditsReserved Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  transactions AiCreditTransaction[]
+
+  @@unique([userId, periodStart])
+  @@index([periodEnd])
+  @@index([userId, periodEnd])
+}
+
+model AiCreditTransaction {
+  id             String                  @id @default(cuid())
+  userId         String
+  creditPeriodId String
+  featureKey     String
+  idempotencyKey String
+  credits        Int
+  status         CreditTransactionStatus @default(RESERVED)
+  createdAt      DateTime                @default(now())
+  resolvedAt     DateTime?
+
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  creditPeriod AiCreditPeriod @relation(fields: [creditPeriodId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([userId, idempotencyKey])
+  @@index([creditPeriodId, status])
+  @@index([userId, createdAt])
 }

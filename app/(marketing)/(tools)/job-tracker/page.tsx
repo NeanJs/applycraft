@@ -19,13 +19,13 @@ export default function Page() {
             </p>
 
             <div className="grid gap-3 md:grid-cols-3">
-              <div className="rounded-xl border border-[var(--line)] bg-white/90 px-4 py-3 text-sm text-[var(--brand-navy)]">
+              <div className="brand-surface-translucent rounded-xl border border-[var(--line)] px-4 py-3 text-sm text-[var(--brand-navy)]">
                 See each application&apos;s status and move it forward as it changes.
               </div>
-              <div className="rounded-xl border border-[var(--line)] bg-white/90 px-4 py-3 text-sm text-[var(--brand-navy)]">
+              <div className="brand-surface-translucent rounded-xl border border-[var(--line)] px-4 py-3 text-sm text-[var(--brand-navy)]">
                 Link each role to the tailored resume you actually submitted.
               </div>
-              <div className="rounded-xl border border-[var(--line)] bg-white/90 px-4 py-3 text-sm text-[var(--brand-navy)]">
+              <div className="brand-surface-translucent rounded-xl border border-[var(--line)] px-4 py-3 text-sm text-[var(--brand-navy)]">
                 Stay organized for follow-ups, interviews, and decision windows.
               </div>
             </div>

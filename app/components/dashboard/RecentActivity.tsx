@@ -57,19 +57,21 @@ export default function RecentActivity({
   }
 
   return (
-    <section className="mb-10 rounded-2xl border border-zinc-200 bg-white p-5">
+    <section className="mb-10 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-zinc-900">Recent activity</h2>
+        <h2 className="text-sm font-semibold text-[var(--brand-ink)]">
+          Recent activity
+        </h2>
         <div className="flex items-center gap-3">
           {items.length > 0 && (
             <>
-              <span className="text-xs text-zinc-400">
+              <span className="text-xs text-[var(--muted)]">
                 {items.length} latest
               </span>
               <button
                 type="button"
                 onClick={() => setConfirmOpen(true)}
-                className="text-xs font-medium text-red-600 transition hover:text-red-800"
+                className="text-xs font-medium text-[var(--error)] transition hover:underline"
               >
                 Clear activity
               </button>
@@ -79,7 +81,7 @@ export default function RecentActivity({
       </div>
 
       {items.length === 0 ? (
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-[var(--muted)]">
           No recent activity. Your saved resumes are kept separately.
         </p>
       ) : (
@@ -87,17 +89,17 @@ export default function RecentActivity({
           {items.map((item) => (
             <li
               key={item.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--brand-warm-white)] px-3 py-2.5"
             >
               <div>
-                <p className="text-sm font-medium text-zinc-900">
+                <p className="text-sm font-medium text-[var(--brand-ink)]">
                   {getResumeDisplayTitle(item.title, item)}
                 </p>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-[var(--muted)]">
                   {item.type.toLowerCase().replaceAll("_", " ")}
                 </p>
               </div>
-              <span className="text-xs text-zinc-400">
+              <span className="text-xs text-[var(--muted)]">
                 Generated {formatDateTime(item.createdAt)}
               </span>
             </li>

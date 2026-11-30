@@ -114,6 +114,24 @@ export default async function Footer() {
               >
                 Home
               </Link>
+              <Link
+                href="/pricing"
+                className="block text-sm text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"
+              >
+                Pricing
+              </Link>
+              <Link
+                href="/terms"
+                className="block text-sm text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"
+              >
+                Terms
+              </Link>
+              <Link
+                href="/privacy"
+                className="block text-sm text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"
+              >
+                Privacy
+              </Link>
             <Link
               href="/#faqs"
               className="block text-sm text-[var(--muted)] transition-colors hover:text-[var(--brand-cobalt)]"

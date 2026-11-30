@@ -2,23 +2,23 @@
 
 :root {
   color-scheme: light;
-  --background: #f3efe6;
-  --foreground: #1c1e25;
+  --background: #f3f6fb;
+  --foreground: #172033;
   --surface: #ffffff;
-  --muted: #737373;
-  --line: #e5e5e5;
+  --muted: #667085;
+  --line: #dce3ed;
   --brand-cobalt: #2857ec;
   --brand-cobalt-hover: #2148c7;
-  --brand-ink: #1c1e25;
-  --brand-warm-white: #f3efe6;
-  --brand-soft-cobalt: #eef2ff;
+  --brand-ink: #172033;
+  --brand-warm-white: #f3f6fb;
+  --brand-soft-cobalt: #edf3ff;
   --success: #16836a;
   --warning: #a66012;
   --error: #c43d3d;
   --radius-control: 0.625rem;
   --radius-card: 1rem;
   --radius-panel: 1.25rem;
-  --shadow-card: 0 8px 24px -20px rgb(28 30 37 / 0.32);
+  --shadow-card: 0 8px 24px -20px rgb(23 32 51 / 0.24);
   --content-width: 76rem;
   --transition-standard: 160ms ease;
 
@@ -36,14 +36,14 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #121419;
-  --foreground: #f3efe6;
-  --surface: #1c1e25;
-  --muted: #a1a4ac;
-  --line: #343840;
-  --brand-ink: #f3efe6;
-  --brand-warm-white: #121419;
-  --brand-soft-cobalt: #202b4a;
+  --background: #0d1421;
+  --foreground: #e6edf7;
+  --surface: #151f30;
+  --muted: #9aa8bc;
+  --line: #2b3b52;
+  --brand-ink: #e6edf7;
+  --brand-warm-white: #0d1421;
+  --brand-soft-cobalt: #1e2d4a;
   --success: #42b89d;
   --warning: #f2b45d;
   --error: #ff7676;
@@ -115,12 +115,12 @@ html[data-theme="dark"] .text-zinc-300 {
 html[data-theme="dark"] [data-color-theme="light"] {
   color-scheme: light;
   --background: #ffffff;
-  --foreground: #1c1e25;
+  --foreground: #172033;
   --surface: #ffffff;
-  --muted: #737373;
-  --line: #e5e5e5;
-  --brand-ink: #1c1e25;
-  --brand-warm-white: #f3efe6;
+  --muted: #667085;
+  --line: #dce3ed;
+  --brand-ink: #172033;
+  --brand-warm-white: #f3f6fb;
 }
 
 html[data-theme="dark"] [data-color-theme="light"] .bg-white {
@@ -238,6 +238,18 @@ html[data-theme="dark"] [data-color-theme="light"] .border-gray-400 {
 
   .brand-highlight {
     color: var(--brand-cobalt);
+  }
+
+  .brand-nav-surface {
+    background-color: var(--surface);
+  }
+
+  .brand-surface-translucent {
+    background-color: color-mix(in srgb, var(--surface) 88%, transparent);
+  }
+
+  .brand-subtle-surface {
+    background-color: color-mix(in srgb, var(--surface) 76%, var(--background));
   }
 }
 
