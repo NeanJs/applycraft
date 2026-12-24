@@ -35,8 +35,13 @@ import {
   MAX_JOB_DESCRIPTION_CHARS,
   MAX_RESUME_CHARS,
 } from "@/app/lib/ai/quality";
+import {
+  getGeneratorPreferenceMode,
+  normalizeGeneratorPreferences,
+  type GeneratorPreferences,
+} from "@/app/lib/ai/generator-preferences";
 
-const PROMPT_VERSION = "v5-resume-metadata";
+const PROMPT_VERSION = "v7-shared-generator-preferences";
 
 type TailorResultData = {
   job?: unknown;
@@ -137,6 +142,40 @@ export async function POST(req: Request) {
     const mode: TailorMode = isTailorMode(modeCandidate)
       ? modeCandidate
       : TAILOR_MODES.FULL_OPTIMIZER;
+    const preferenceMode = getGeneratorPreferenceMode(mode);
+    let generationPreferences: GeneratorPreferences | undefined;
+    if (preferenceMode) {
+      const normalizedPreferences = normalizeGeneratorPreferences(
+        preferenceMode,
+        payload.generationPreferences,
+      );
+      if (!normalizedPreferences.ok) {
+        return Response.json(
+          {
+            error: normalizedPreferences.error,
+            message:
+              normalizedPreferences.error === "additional_context_too_long"
+                ? "Additional context must be 2,000 characters or fewer."
+                : "Generation preferences are invalid for this tool.",
+          },
+          {
+            status:
+              normalizedPreferences.error === "additional_context_too_long"
+                ? 413
+                : 400,
+          },
+        );
+      }
+      generationPreferences = normalizedPreferences.preferences;
+    } else if (payload.generationPreferences !== undefined) {
+      return Response.json(
+        {
+          error: "invalid_generation_preferences",
+          message: "Generation preferences are not supported for this mode.",
+        },
+        { status: 400 },
+      );
+    }
 
     const resume = removeNullChars(rawResume) as string;
     const jobDescription = removeNullChars(rawJobDescription) as string;
@@ -206,6 +245,9 @@ export async function POST(req: Request) {
       jobDescription: cleanedJobDescription,
       includeCoverLetter,
       promptVersion: PROMPT_VERSION,
+      generationOptions: generationPreferences
+        ? { ...generationPreferences }
+        : undefined,
     });
 
     const cached = await getCachedTailorResult({
@@ -289,6 +331,7 @@ export async function POST(req: Request) {
           jobDescription: cleanedJobDescription,
           mode,
           includeCoverLetter,
+          generationPreferences,
         });
 
         await setCachedTailorResult({
@@ -306,6 +349,10 @@ export async function POST(req: Request) {
         };
       });
       llmMs = performance.now() - llmStart;
+    }
+
+    if (mode === TAILOR_MODES.FULL_OPTIMIZER) {
+      result.data.coverLetter = "";
     }
 
     const jobMeta = isJobMetadata(result.data.job) ? result.data.job : undefined;
@@ -408,7 +455,11 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     if (creditReservation && creditUserId) {
-      await refundReservedCredits(creditUserId, creditReservation.id).catch(() => {});
+      await refundReservedCredits(creditUserId, creditReservation.id).catch(
+        (refundError) => {
+          console.error("Failed to refund reserved AI credits:", refundError);
+        },
+      );
     }
     handleError(error, "Tailor API failed.");
 

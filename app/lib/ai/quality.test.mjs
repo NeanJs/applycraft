@@ -134,6 +134,40 @@ describe("AI output quality checks", () => {
     );
   });
 
+  it("allows explicit additional context to support cover-letter numbers only", () => {
+    const output = validateTailorOutput(
+      "cover_letter_only",
+      {
+        job: { jobTitle: "", companyName: "" },
+        coverLetter:
+          "I improved response time by 25% while leading the platform team.",
+      },
+      "Software engineer with platform experience.",
+      "The job values platform reliability.",
+      "In my last role, I improved response time by 25%.",
+    );
+
+    assert.match(output.coverLetter, /25%/);
+  });
+
+  it("does not use additional context as evidence for summary claims", () => {
+    const output = validateTailorOutput(
+      "summary_only",
+      {
+        summaries: {
+          conservative: "Software professional with 25% revenue growth.",
+          balanced: "Software professional with cross-functional experience.",
+          impact: "Software professional with a strong technical background.",
+        },
+      },
+      "Software professional with cross-functional experience.",
+      "",
+      "Increased revenue by 25%.",
+    );
+
+    assert.doesNotMatch(output.summaries.conservative, /25%/);
+  });
+
   it("omits requirements absent from the job description", () => {
     const output = validateTailorOutput(
       "ats_only",

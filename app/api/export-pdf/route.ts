@@ -26,12 +26,48 @@ export async function POST(req: Request) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
 
+    const appBaseUrl = process.env.APP_BASE_URL?.trim();
+    if (!appBaseUrl) {
+      return Response.json(
+        { error: "PDF export is not configured. Set APP_BASE_URL." },
+        { status: 503 },
+      );
+    }
+
+    let appOrigin: URL;
+    try {
+      appOrigin = new URL(appBaseUrl);
+    } catch {
+      return Response.json(
+        { error: "PDF export is not configured with a valid APP_BASE_URL." },
+        { status: 503 },
+      );
+    }
+    const allowLocalHttp =
+      process.env.NODE_ENV !== "production" &&
+      appOrigin.protocol === "http:" &&
+      ["localhost", "127.0.0.1"].includes(appOrigin.hostname);
+    if (
+      (appOrigin.protocol !== "https:" && !allowLocalHttp) ||
+      appOrigin.username ||
+      appOrigin.password
+    ) {
+      return Response.json(
+        { error: "PDF export requires a secure APP_BASE_URL." },
+        { status: 503 },
+      );
+    }
+
     // Short-lived signed token for the print page
     const token = jwt.sign({ resumeId }, process.env.PRINT_TOKEN_SECRET!, {
       expiresIn: "2m",
     });
 
-    const url = `${process.env.BASE_URL}/resume/${resumeId}/print?printToken=${token}`;
+    const printUrl = new URL(
+      `/resume/${encodeURIComponent(resumeId)}/print`,
+      appOrigin.origin,
+    );
+    printUrl.searchParams.set("printToken", token);
 
     const browserlessToken = process.env.BROWSERLESS_TOKEN;
 
@@ -41,7 +77,7 @@ export async function POST(req: Request) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          url,
+          url: printUrl.toString(),
           gotoOptions: { waitUntil: "domcontentloaded" },
 
           options: {

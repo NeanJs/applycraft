@@ -1,8 +1,9 @@
 import "server-only";
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/app/lib/prisma";
+import { getUtcCreditPeriod } from "./credit-period";
 import { getUserEntitlements } from "./entitlements";
 import { CREDIT_COSTS, type CreditFeatureKey } from "./plans";
+import { planCreditAllocations } from "./credit-allocation";
 
 export class InsufficientCreditsError extends Error {
   readonly code = "INSUFFICIENT_CREDITS";
@@ -31,14 +32,14 @@ export interface CreditStatus {
   used: number;
   reserved: number;
   available: number;
+  monthlyUsed: number;
+  monthlyReserved: number;
+  monthlyAvailable: number;
+  purchasedAvailable: number;
+  purchasedUsed: number;
+  purchasedReserved: number;
   resetAt: Date;
   periodStart: Date;
-}
-
-function calendarPeriod(now: Date) {
-  const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  return { periodStart, periodEnd };
 }
 
 async function resolveAllowance(
@@ -70,9 +71,8 @@ async function resolveAllowance(
     throw new Error("A valid paid subscription could not be resolved.");
   }
 
-  const key = subscription.billingInterval === "YEARLY"
-    ? "PRO_ANNUAL"
-    : "PRO_MONTHLY";
+  const key =
+    subscription.billingInterval === "YEARLY" ? "PRO_ANNUAL" : "PRO_MONTHLY";
   const plan = await prisma.billingPlan.findFirst({
     where: { key, active: true },
     select: { monthlyAiCredits: true },
@@ -85,29 +85,68 @@ export async function getCreditStatus(
   userId: string,
   now = new Date(),
 ): Promise<CreditStatus> {
-  const { periodStart, periodEnd } = calendarPeriod(now);
+  const { periodStart, periodEnd } = getUtcCreditPeriod(now);
   const { planKey, allowance } = await resolveAllowance(userId, now);
 
-  const period = await prisma.aiCreditPeriod.upsert({
-    where: { userId_periodStart: { userId, periodStart } },
-    create: { userId, periodStart, periodEnd, planKey, allowance },
-    update: { periodEnd, planKey, allowance },
-    select: {
-      allowance: true,
-      creditsUsed: true,
-      creditsReserved: true,
-    },
-  });
+  const [period, purchases] = await Promise.all([
+    prisma.aiCreditPeriod.upsert({
+      where: { userId_periodStart: { userId, periodStart } },
+      create: { userId, periodStart, periodEnd, planKey, allowance },
+      update: { periodEnd, planKey, allowance },
+      select: {
+        allowance: true,
+        creditsUsed: true,
+        creditsReserved: true,
+      },
+    }),
+    prisma.creditPackPurchase.findMany({
+      where: { userId },
+      select: {
+        creditsGranted: true,
+        creditsUsed: true,
+        creditsReserved: true,
+        status: true,
+      },
+    }),
+  ]);
+  const monthlyAvailable = Math.max(
+    0,
+    period.allowance - period.creditsUsed - period.creditsReserved,
+  );
+  const purchasedAvailable = purchases
+    .filter((purchase) => purchase.status === "PAID")
+    .reduce(
+      (total, purchase) =>
+        total +
+        Math.max(
+          0,
+          purchase.creditsGranted -
+            purchase.creditsUsed -
+            purchase.creditsReserved,
+        ),
+      0,
+    );
+  const purchasedUsed = purchases.reduce(
+    (total, purchase) => total + purchase.creditsUsed,
+    0,
+  );
+  const purchasedReserved = purchases.reduce(
+    (total, purchase) => total + purchase.creditsReserved,
+    0,
+  );
 
   return {
     planKey,
     allowance: period.allowance,
-    used: period.creditsUsed,
-    reserved: period.creditsReserved,
-    available: Math.max(
-      0,
-      period.allowance - period.creditsUsed - period.creditsReserved,
-    ),
+    used: period.creditsUsed + purchasedUsed,
+    reserved: period.creditsReserved + purchasedReserved,
+    available: monthlyAvailable + purchasedAvailable,
+    monthlyUsed: period.creditsUsed,
+    monthlyReserved: period.creditsReserved,
+    monthlyAvailable,
+    purchasedAvailable,
+    purchasedUsed,
+    purchasedReserved,
     resetAt: periodEnd,
     periodStart,
   };
@@ -127,7 +166,7 @@ export async function reserveCredits(
   }
 
   const required = CREDIT_COSTS[featureKey];
-  const { periodStart, periodEnd } = calendarPeriod(now);
+  const { periodStart, periodEnd } = getUtcCreditPeriod(now);
   const { planKey, allowance } = await resolveAllowance(userId, now);
 
   return prisma.$transaction(async (tx) => {
@@ -140,78 +179,131 @@ export async function reserveCredits(
     const existing = await tx.aiCreditTransaction.findUnique({
       where: { userId_idempotencyKey: { userId, idempotencyKey } },
     });
+    if (
+      existing &&
+      (existing.featureKey !== featureKey || existing.credits !== required)
+    ) {
+      throw new Error("The idempotency key is already assigned to another operation.");
+    }
+    const purchases = await tx.creditPackPurchase.findMany({
+      where: { userId, status: "PAID" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: {
+        id: true,
+        creditsGranted: true,
+        creditsUsed: true,
+        creditsReserved: true,
+      },
+    });
+    const monthlyAvailable = Math.max(
+      0,
+      period.allowance - period.creditsUsed - period.creditsReserved,
+    );
+    const purchasedAvailable = purchases.reduce(
+      (total, purchase) =>
+        total +
+        Math.max(
+          0,
+          purchase.creditsGranted -
+            purchase.creditsUsed -
+            purchase.creditsReserved,
+        ),
+      0,
+    );
+    const available = monthlyAvailable + purchasedAvailable;
 
     if (existing?.status === "CONSUMED" || existing?.status === "RESERVED") {
       return {
         id: existing.id,
-        periodId: period.id,
+        periodId: existing.creditPeriodId,
         duplicate: true,
-        available: Math.max(
-          0,
-          period.allowance - period.creditsUsed - period.creditsReserved,
-        ),
-        used: period.creditsUsed,
+        available,
+        used:
+          period.creditsUsed +
+          purchases.reduce((total, purchase) => total + purchase.creditsUsed, 0),
         allowance: period.allowance,
         resetAt: period.periodEnd,
       };
     }
 
     if (existing?.status === "REFUNDED") {
-      if (period.allowance - period.creditsUsed - period.creditsReserved < required) {
-        throw new InsufficientCreditsError(
-          Math.max(0, period.allowance - period.creditsUsed - period.creditsReserved),
-          required,
-          period.periodEnd,
-        );
-      }
-      await tx.aiCreditTransaction.update({
-        where: { id: existing.id },
-        data: { status: "RESERVED", resolvedAt: null, featureKey, credits: required },
+      await tx.aiCreditAllocation.deleteMany({
+        where: { transactionId: existing.id },
       });
-      await tx.aiCreditPeriod.update({
-        where: { id: period.id },
-        data: { creditsReserved: { increment: required } },
-      });
-      const refreshed = await tx.aiCreditPeriod.findUniqueOrThrow({
-        where: { id: period.id },
-      });
-      return {
-        id: existing.id,
-        periodId: period.id,
-        duplicate: false,
-        available: Math.max(
-          0,
-          refreshed.allowance - refreshed.creditsUsed - refreshed.creditsReserved,
-        ),
-        used: refreshed.creditsUsed,
-        allowance: refreshed.allowance,
-        resetAt: refreshed.periodEnd,
-      };
     }
 
-    if (period.allowance - period.creditsUsed - period.creditsReserved < required) {
+    const allocations = planCreditAllocations(
+      required,
+      monthlyAvailable,
+      period.id,
+      purchases.map((purchase) => ({
+        id: purchase.id,
+        available: Math.max(
+          0,
+          purchase.creditsGranted -
+            purchase.creditsUsed -
+            purchase.creditsReserved,
+        ),
+      })),
+    );
+    if (!allocations) {
       throw new InsufficientCreditsError(
-        Math.max(0, period.allowance - period.creditsUsed - period.creditsReserved),
+        available,
         required,
         period.periodEnd,
       );
     }
 
-    const updated = await tx.aiCreditPeriod.updateMany({
-      where: {
-        id: period.id,
-        creditsUsed: period.creditsUsed,
-        creditsReserved: period.creditsReserved,
-      },
-      data: { creditsReserved: { increment: required } },
-    });
-    if (updated.count !== 1) {
-      throw new Error("The AI credit period changed while reserving credits.");
+    for (const allocation of allocations) {
+      if (allocation.source === "MONTHLY") {
+        const updated = await tx.aiCreditPeriod.updateMany({
+          where: {
+            id: allocation.creditPeriodId,
+            creditsUsed: period.creditsUsed,
+            creditsReserved: period.creditsReserved,
+          },
+          data: { creditsReserved: { increment: allocation.credits } },
+        });
+        if (updated.count !== 1) {
+          throw new Error("The monthly credit period changed while reserving credits.");
+        }
+        period.creditsReserved += allocation.credits;
+      } else {
+        const purchase = purchases.find(
+          (item) => item.id === allocation.creditPurchaseId,
+        );
+        if (!purchase) throw new Error("A purchased credit source disappeared.");
+        const updated = await tx.creditPackPurchase.updateMany({
+          where: {
+            id: purchase.id,
+            userId,
+            status: "PAID",
+            creditsUsed: purchase.creditsUsed,
+            creditsReserved: purchase.creditsReserved,
+          },
+          data: { creditsReserved: { increment: allocation.credits } },
+        });
+        if (updated.count !== 1) {
+          throw new Error("The purchased credit balance changed while reserving credits.");
+        }
+      }
     }
 
-    let transaction;
-    try {
-      transaction = await tx.aiCreditTransaction.create({
+    let reservationId: string;
+    if (existing) {
+      await tx.aiCreditTransaction.update({
+        where: { id: existing.id },
+        data: {
+          creditPeriodId: period.id,
+          featureKey,
+          credits: required,
+          status: "RESERVED",
+          resolvedAt: null,
+        },
+      });
+      reservationId = existing.id;
+    } else {
+      const transaction = await tx.aiCreditTransaction.create({
         data: {
           userId,
           creditPeriodId: period.id,
@@ -221,34 +313,32 @@ export async function reserveCredits(
           status: "RESERVED",
         },
       });
-    } catch (error) {
-      await tx.aiCreditPeriod.update({
-        where: { id: period.id },
-        data: { creditsReserved: { decrement: required } },
-      });
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2002"
-      ) {
-        throw new Error("A concurrent credit reservation won this request.");
-      }
-      throw error;
+      reservationId = transaction.id;
     }
 
-    const refreshed = await tx.aiCreditPeriod.findUniqueOrThrow({
-      where: { id: period.id },
+    await tx.aiCreditAllocation.createMany({
+      data: allocations.map((allocation) => ({
+        transactionId: reservationId,
+        source: allocation.source,
+        creditPeriodId:
+          allocation.source === "MONTHLY" ? allocation.creditPeriodId : null,
+        creditPurchaseId:
+          allocation.source === "PURCHASED"
+            ? allocation.creditPurchaseId
+            : null,
+        credits: allocation.credits,
+      })),
     });
     return {
-      id: transaction.id,
+      id: reservationId,
       periodId: period.id,
       duplicate: false,
-      available: Math.max(
-        0,
-        refreshed.allowance - refreshed.creditsUsed - refreshed.creditsReserved,
-      ),
-      used: refreshed.creditsUsed,
-      allowance: refreshed.allowance,
-      resetAt: refreshed.periodEnd,
+      available: available - required,
+      used:
+        period.creditsUsed +
+        purchases.reduce((total, purchase) => total + purchase.creditsUsed, 0),
+      allowance: period.allowance,
+      resetAt: period.periodEnd,
     };
   });
 }
@@ -263,17 +353,58 @@ export async function consumeReservedCredits(
     });
     if (!reservation) return;
 
-    await tx.aiCreditTransaction.update({
-      where: { id: reservation.id },
+    const allocations = await tx.aiCreditAllocation.findMany({
+      where: { transactionId: reservation.id },
+    });
+    if (
+      allocations.reduce((total, allocation) => total + allocation.credits, 0) !==
+      reservation.credits
+    ) {
+      throw new Error("The reserved credit allocations do not match the transaction.");
+    }
+
+    const settled = await tx.aiCreditTransaction.updateMany({
+      where: { id: reservation.id, userId, status: "RESERVED" },
       data: { status: "CONSUMED", resolvedAt: new Date() },
     });
-    await tx.aiCreditPeriod.update({
-      where: { id: reservation.creditPeriodId },
-      data: {
-        creditsReserved: { decrement: reservation.credits },
-        creditsUsed: { increment: reservation.credits },
-      },
-    });
+    if (settled.count !== 1) return;
+
+    for (const allocation of allocations) {
+      let result: { count: number };
+      if (allocation.source === "MONTHLY") {
+        if (!allocation.creditPeriodId) {
+          throw new Error("A monthly credit allocation has no credit period.");
+        }
+        result = await tx.aiCreditPeriod.updateMany({
+          where: {
+            id: allocation.creditPeriodId,
+            creditsReserved: { gte: allocation.credits },
+          },
+          data: {
+            creditsReserved: { decrement: allocation.credits },
+            creditsUsed: { increment: allocation.credits },
+          },
+        });
+      } else {
+        if (!allocation.creditPurchaseId) {
+          throw new Error("A purchased credit allocation has no purchase.");
+        }
+        result = await tx.creditPackPurchase.updateMany({
+          where: {
+            id: allocation.creditPurchaseId,
+            userId,
+            creditsReserved: { gte: allocation.credits },
+          },
+          data: {
+            creditsReserved: { decrement: allocation.credits },
+            creditsUsed: { increment: allocation.credits },
+          },
+        });
+      }
+      if (result.count !== 1) {
+        throw new Error("A reserved credit source changed before consumption.");
+      }
+    }
   });
 }
 
@@ -287,13 +418,51 @@ export async function refundReservedCredits(
     });
     if (!reservation) return;
 
-    await tx.aiCreditTransaction.update({
-      where: { id: reservation.id },
+    const allocations = await tx.aiCreditAllocation.findMany({
+      where: { transactionId: reservation.id },
+    });
+    if (
+      allocations.reduce((total, allocation) => total + allocation.credits, 0) !==
+      reservation.credits
+    ) {
+      throw new Error("The reserved credit allocations do not match the transaction.");
+    }
+
+    const refunded = await tx.aiCreditTransaction.updateMany({
+      where: { id: reservation.id, userId, status: "RESERVED" },
       data: { status: "REFUNDED", resolvedAt: new Date() },
     });
-    await tx.aiCreditPeriod.update({
-      where: { id: reservation.creditPeriodId },
-      data: { creditsReserved: { decrement: reservation.credits } },
-    });
+    if (refunded.count !== 1) return;
+
+    for (const allocation of allocations) {
+      let result: { count: number };
+      if (allocation.source === "MONTHLY") {
+        if (!allocation.creditPeriodId) {
+          throw new Error("A monthly credit allocation has no credit period.");
+        }
+        result = await tx.aiCreditPeriod.updateMany({
+          where: {
+            id: allocation.creditPeriodId,
+            creditsReserved: { gte: allocation.credits },
+          },
+          data: { creditsReserved: { decrement: allocation.credits } },
+        });
+      } else {
+        if (!allocation.creditPurchaseId) {
+          throw new Error("A purchased credit allocation has no purchase.");
+        }
+        result = await tx.creditPackPurchase.updateMany({
+          where: {
+            id: allocation.creditPurchaseId,
+            userId,
+            creditsReserved: { gte: allocation.credits },
+          },
+          data: { creditsReserved: { decrement: allocation.credits } },
+        });
+      }
+      if (result.count !== 1) {
+        throw new Error("A reserved credit source changed before refund.");
+      }
+    }
   });
 }

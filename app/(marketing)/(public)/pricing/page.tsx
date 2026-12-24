@@ -3,6 +3,9 @@ import Link from "next/link";
 import { getActiveBillingPlans } from "@/app/lib/billing/catalog";
 import PricingExperience from "./PricingExperience";
 import BackButton from "@/app/components/navigation/BackButton";
+import { getCheckoutPlanKey } from "@/app/lib/billing/pricing-flow";
+
+type PricingSearchParams = Record<string, string | string[] | undefined>;
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -11,7 +14,13 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function PricingPage() {
+export default async function PricingPage({
+  searchParams,
+}: {
+  searchParams: Promise<PricingSearchParams>;
+}) {
+  const params = await searchParams;
+  const initialPlanKey = getCheckoutPlanKey(params.plan);
   let plans;
   try {
     plans = await getActiveBillingPlans();
@@ -40,6 +49,7 @@ export default async function PricingPage() {
         </p>
       ) : (
         <PricingExperience
+          initialPlanKey={initialPlanKey}
           plans={plans.map((plan) => ({
             key: plan.key,
             name: plan.name,

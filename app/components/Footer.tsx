@@ -20,12 +20,11 @@ export default async function Footer() {
         <div className="grid grid-cols-1 gap-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div className="flex items-start gap-3">
             <Image
-              src="./logo.ico"
+              src="/logo-180.png"
               className="h-9 w-9 rounded-lg border border-[var(--line)] bg-white p-1"
-              alt="ApplyCraft"
-              width={100}
-              height={100}
-              unoptimized
+              alt=""
+              width={72}
+              height={72}
             />
             <div className="text-sm tracking-tight text-[var(--brand-ink)]">
               <div>
@@ -155,7 +154,7 @@ export default async function Footer() {
           <p className="text-xs text-[var(--muted)]">
             Crafted with ❤️ By{" "}
             <a
-              className="text-[var(--sky)] hover:underline"
+              className="text-[var(--sky)] underline underline-offset-4"
               href="https://nijanadhikari.com.np"
               target="_blank"
               rel="noopener noreferrer"

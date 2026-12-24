@@ -59,6 +59,21 @@ enum CreditTransactionStatus {
   REFUNDED
 }
 
+enum CreditPackPurchaseStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELED
+  REFUNDED
+  DISPUTED
+  RECONCILIATION_REQUIRED
+}
+
+enum CreditAllocationSource {
+  MONTHLY
+  PURCHASED
+}
+
 model BillingPlan {
   id               String           @id @default(cuid())
   key              String           @unique
@@ -95,6 +110,7 @@ model User {
   invoices           Invoice[]
   creditPeriods      AiCreditPeriod[]
   creditTransactions AiCreditTransaction[]
+  creditPackPurchases CreditPackPurchase[]
 }
 
 //
@@ -325,6 +341,7 @@ model AiCreditPeriod {
 
   user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   transactions AiCreditTransaction[]
+  allocations  AiCreditAllocation[]
 
   @@unique([userId, periodStart])
   @@index([periodEnd])
@@ -344,8 +361,53 @@ model AiCreditTransaction {
 
   user         User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   creditPeriod AiCreditPeriod @relation(fields: [creditPeriodId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  allocations  AiCreditAllocation[]
 
   @@unique([userId, idempotencyKey])
   @@index([creditPeriodId, status])
   @@index([userId, createdAt])
+}
+
+model CreditPackPurchase {
+  id                     String                  @id @default(cuid())
+  userId                 String
+  provider               String                  @default("DODO")
+  providerPaymentId      String?
+  productKey             String
+  providerProductId      String
+  creditsGranted         Int
+  creditsUsed            Int                     @default(0)
+  creditsReserved        Int                     @default(0)
+  amountMinor            Int
+  currency               String                  @default("CAD")
+  status                 CreditPackPurchaseStatus @default(PENDING)
+  paidAt                 DateTime?
+  refundedAt             DateTime?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  allocations AiCreditAllocation[]
+
+  @@unique([provider, providerPaymentId])
+  @@index([userId, status, createdAt])
+  @@index([providerProductId, status])
+}
+
+model AiCreditAllocation {
+  id                 String                @id @default(cuid())
+  transactionId      String
+  source             CreditAllocationSource
+  creditPeriodId     String?
+  creditPurchaseId   String?
+  credits            Int
+  createdAt          DateTime              @default(now())
+
+  transaction    AiCreditTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  creditPeriod   AiCreditPeriod?     @relation(fields: [creditPeriodId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  creditPurchase CreditPackPurchase? @relation(fields: [creditPurchaseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([transactionId])
+  @@index([creditPeriodId])
+  @@index([creditPurchaseId])
 }

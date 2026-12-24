@@ -2,6 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import {
+  getCheckoutConfirmationPath,
+  getCheckoutPlanKey,
+  type CheckoutPlanKey,
+} from "@/app/lib/billing/pricing-flow";
 
 interface PricingPlan {
   key: string;
@@ -15,6 +20,7 @@ interface PricingPlan {
 
 interface PricingExperienceProps {
   plans: PricingPlan[];
+  initialPlanKey?: CheckoutPlanKey | null;
 }
 
 function formatPrice(priceMinor: number, currency: string) {
@@ -37,6 +43,7 @@ function PlanCard({
   annualSavingsMinor?: number;
 }) {
   const isFree = plan.key === "FREE";
+  const checkoutPlanKey = getCheckoutPlanKey(plan.key);
 
   return (
     <article
@@ -93,14 +100,18 @@ function PlanCard({
             </p>
           </>
         ) : (
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
-            <p className="text-sm font-medium text-[var(--brand-ink)]">
-              Paid checkout is not open yet
+          checkoutPlanKey ? (
+            <Link
+              href={getCheckoutConfirmationPath(checkoutPlanKey)}
+              className="block rounded-xl bg-[var(--brand-cobalt)] px-5 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-cobalt-hover)]"
+            >
+              Choose this Pro plan
+            </Link>
+          ) : (
+            <p role="status" className="text-sm text-[var(--muted)]">
+              This plan is not available for checkout right now.
             </p>
-            <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
-              You won&apos;t be charged. You can use the Free plan in the meantime.
-            </p>
-          </div>
+          )
         )}
       </div>
     </article>
@@ -116,7 +127,7 @@ const faqs = [
   {
     question: "What happens to unused credits?",
     answer:
-      "Credits reset at the start of each UTC calendar month and do not roll over. Pro Monthly and Pro Annual each include 50 credits every month.",
+      "Unused monthly credits reset at the start of each UTC calendar month and do not roll over. Purchased credits do not expire, and monthly credits are used first.",
   },
   {
     question: "What uses an AI credit?",
@@ -126,12 +137,17 @@ const faqs = [
   {
     question: "Can I buy Pro right now?",
     answer:
-      "Not yet. Paid checkout is not enabled, so there is no payment step and no charge. The listed prices are the current planned pricing.",
+      "Yes. Pro checkout is securely hosted by Dodo Payments. Your plan changes only after ApplyCraft verifies the subscription update.",
   },
 ];
 
-export default function PricingExperience({ plans }: PricingExperienceProps) {
-  const [interval, setInterval] = useState<"MONTHLY" | "YEARLY">("MONTHLY");
+export default function PricingExperience({
+  plans,
+  initialPlanKey,
+}: PricingExperienceProps) {
+  const [interval, setInterval] = useState<"MONTHLY" | "YEARLY">(
+    initialPlanKey === "PRO_ANNUAL" ? "YEARLY" : "MONTHLY",
+  );
   const freePlan = plans.find((plan) => plan.key === "FREE");
   const monthlyPlan = plans.find((plan) => plan.key === "PRO_MONTHLY");
   const annualPlan = plans.find((plan) => plan.key === "PRO_ANNUAL");

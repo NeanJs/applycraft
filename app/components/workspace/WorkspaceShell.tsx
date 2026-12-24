@@ -13,9 +13,11 @@ import { getWorkspaceBreadcrumbs } from "@/app/lib/navigation";
 export default function WorkspaceShell({
   children,
   canSeeAnalytics,
+  billingPlanKey,
 }: {
   children: React.ReactNode;
   canSeeAnalytics: boolean;
+  billingPlanKey: "FREE" | "PRO" | null;
 }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const pathname = usePathname();
@@ -25,6 +27,7 @@ export default function WorkspaceShell({
     <div className="min-h-screen bg-[var(--brand-warm-white)]">
       <DashboardSidebar
         canSeeAnalytics={canSeeAnalytics}
+        billingPlanKey={billingPlanKey}
         isSignedIn
         collapsed={sidebarCollapsed}
         onToggleCollapsed={() => setSidebarCollapsed((collapsed) => !collapsed)}

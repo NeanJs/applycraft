@@ -18,6 +18,11 @@ import {
 } from "@/app/lib/ai/quality";
 import { ParseClaudeResponseError } from "@/app/lib/ai/parser";
 import {
+  normalizeCoverLetterPreferences,
+  type CoverLetterPreferences,
+} from "@/app/lib/ai/cover-letter-options";
+import { shouldUseCoverLetterCache } from "@/app/lib/ai/resume-tailor-operations";
+import {
   consumeReservedCredits,
   InsufficientCreditsError,
   refundReservedCredits,
@@ -25,7 +30,7 @@ import {
   type CreditReservation,
 } from "@/app/lib/billing/credits";
 
-const PROMPT_VERSION = "v5-resume-metadata";
+const PROMPT_VERSION = "v7-shared-generator-preferences";
 
 type CoverLetterResultData = {
   coverLetter?: string;
@@ -59,6 +64,59 @@ export async function POST(req: Request) {
     typeof payload.jobDescription === "string" ? payload.jobDescription : "";
   const resumeId =
     typeof payload.resumeId === "string" ? payload.resumeId : null;
+  const regenerate = payload.regenerate === true;
+  if (
+    payload.regenerate !== undefined &&
+    typeof payload.regenerate !== "boolean"
+  ) {
+    return Response.json(
+      { error: "invalid_request_body", message: "Invalid regeneration option." },
+      { status: 400 },
+    );
+  }
+
+  const normalizedPreferences = normalizeCoverLetterPreferences(
+    payload.coverLetterPreferences,
+  );
+  if (!normalizedPreferences.ok) {
+    return Response.json(
+      {
+        error: normalizedPreferences.error,
+        message:
+          normalizedPreferences.error === "additional_context_too_long"
+            ? "Additional context must be 2,000 characters or fewer."
+            : "Cover letter preferences are invalid.",
+      },
+      {
+        status:
+          normalizedPreferences.error === "additional_context_too_long"
+            ? 413
+            : 400,
+      },
+    );
+  }
+  const coverLetterPreferences: CoverLetterPreferences =
+    normalizedPreferences.preferences;
+  const clientIdempotencyKey =
+    req.headers.get("x-applycraft-idempotency-key")?.trim() || null;
+  if (regenerate && !clientIdempotencyKey) {
+    return Response.json(
+      {
+        error: "idempotency_key_required",
+        message: "A request key is required to regenerate a cover letter.",
+      },
+      { status: 400 },
+    );
+  }
+  if (clientIdempotencyKey && clientIdempotencyKey.length > 200) {
+    return Response.json(
+      {
+        error: "invalid_idempotency_key",
+        message: "The request key is too long.",
+      },
+      { status: 400 },
+    );
+  }
 
   const cleanedResume = (removeNullChars(rawResume) as string).trim();
   const cleanedJobDescription = (removeNullChars(rawJobDescription) as string).trim();
@@ -89,20 +147,28 @@ export async function POST(req: Request) {
     jobDescription: cleanedJobDescription,
     includeCoverLetter: true,
     promptVersion: PROMPT_VERSION,
+    generationOptions: {
+      ...coverLetterPreferences,
+      ...(regenerate && clientIdempotencyKey
+        ? { regenerationKey: clientIdempotencyKey }
+        : {}),
+    },
   });
 
-  const cached = await getCachedTailorResult({
+  const cachedResult = await getCachedTailorResult({
     mode: TAILOR_MODES.COVER_LETTER_ONLY,
     includeCoverLetter: true,
     hash: requestHash,
   });
+  const cached = shouldUseCoverLetterCache(cachedResult, regenerate)
+    ? cachedResult
+    : null;
 
   const { userId } = await auth();
   const dbUser = userId ? await syncUser() : null;
   if (dbUser && !cached) {
     const idempotencyKey =
-      req.headers.get("x-applycraft-idempotency-key")?.trim() ||
-      `cover-letter:${requestHash}`;
+      clientIdempotencyKey ?? `cover-letter:${requestHash}`;
     creditUserId = dbUser.id;
     try {
       creditReservation = await reserveCredits(
@@ -165,6 +231,7 @@ export async function POST(req: Request) {
             jobDescription: cleanedJobDescription,
             mode: TAILOR_MODES.COVER_LETTER_ONLY,
             includeCoverLetter: true,
+            generationPreferences: coverLetterPreferences,
           });
           llmMs = performance.now() - llmStart;
 
@@ -184,7 +251,11 @@ export async function POST(req: Request) {
         });
   } catch (error) {
     if (creditReservation && creditUserId) {
-      await refundReservedCredits(creditUserId, creditReservation.id).catch(() => {});
+      await refundReservedCredits(creditUserId, creditReservation.id).catch(
+        (refundError) => {
+          console.error("Failed to refund reserved AI credits:", refundError);
+        },
+      );
     }
     if (
       error instanceof AIOutputValidationError ||
@@ -221,7 +292,11 @@ export async function POST(req: Request) {
       });
     } catch (error) {
       if (creditReservation && creditUserId) {
-        await refundReservedCredits(creditUserId, creditReservation.id).catch(() => {});
+        await refundReservedCredits(creditUserId, creditReservation.id).catch(
+          (refundError) => {
+            console.error("Failed to refund reserved AI credits:", refundError);
+          },
+        );
       }
       throw error;
     }

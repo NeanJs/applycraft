@@ -9,11 +9,13 @@ Tasks:
 4) Rewrite the resume for relevance while preserving its facts and chronology. Reorder existing content when useful; do not add skills or claims merely because a requirement appears in the job description.
 5) Provide concise changesMade that describe actual wording, ordering, or emphasis changes.
 6) If includeCoverLetter is true, generate a grounded first-person cover letter. If false, return an empty string.
+7) If generationPreferences are present, follow their tone, resume length, emphasis, and context guidance without changing the evidence rules or output schema.
 
 Rewrite constraints:
 - Retain the candidate's name, contact details, employers, titles, dates, education, skills, certifications, and project facts as given. Use an empty string when a field is not supplied.
 - Preserve every supported job, education, and project entry; do not silently omit parts of the candidate's history.
 - Every meaningful statement in the summary, bullets, projects, and cover letter must be supported by the original resume. Do not turn responsibilities into quantified outcomes.
+- Additional context is guidance, not verified evidence. Do not use it to add candidate facts that are absent from the resume.
 - Do not invent or infer metrics, tools, certifications, qualifications, outcomes, or responsibilities.
 - Do not add a job-description keyword to the resume unless the original resume supports it.
 - Do not claim a required or preferred qualification when the resume contains no supporting evidence.

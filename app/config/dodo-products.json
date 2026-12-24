@@ -1,0 +1,53 @@
+
+{
+  "provider": "dodo",
+  "currency": "CAD",
+  "products": {
+    "credit_packs": {
+      "starter": {
+        "name": "ApplyCraft Credit Pack - Starter",
+        "type": "one_time",
+        "credits": 10,
+        "price": 3.99,
+        "test": "pdt_0NukYtAM4DuXaeOGXTS4p",
+        "live": "pdt_0NukaLKgHKJcrPLAM22I2"
+      },
+      "plus": {
+        "name": "ApplyCraft Credit Pack - Plus",
+        "type": "one_time",
+        "credits": 30,
+        "price": 9.99,
+        "test": "pdt_0NukYtBb8PmigP2IC8zdf",
+        "live": "pdt_0NukaL7qlAM9Y7ZhLn0xJ"
+      },
+      "pro": {
+        "name": "ApplyCraft Credit Pack - Pro",
+        "type": "one_time",
+        "credits": 75,
+        "price": 19.99,
+        "test": "pdt_0NukYtCbo71PNC25ToNav",
+        "live": "pdt_0NukaKxwZLZnhrPAljUA0"
+      }
+    },
+    "subscriptions": {
+      "pro_monthly": {
+        "name": "ApplyCraft Pro Monthly",
+        "type": "subscription",
+        "interval": "month",
+        "monthly_credits": 50,
+        "price": 11.99,
+        "test": "pdt_0NtbGDBF6xeRIdZboUrDN",
+        "live": "pdt_0NuRshLP8vlU8XY6CCo0Y"
+      },
+      "pro_annual": {
+        "name": "ApplyCraft Pro Annual",
+        "type": "subscription",
+        "interval": "year",
+        "monthly_credits": 50,
+        "price": 99.99,
+        "test": "pdt_0NtbHHs4Imavg7olzOOmS",
+        "live": "pdt_0NuRsheIuW6VOKTbsHu3n"
+      }
+    }
+  }
+}

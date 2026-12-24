@@ -35,10 +35,21 @@ export default function DashboardUI({
   followUps,
   upcomingInterviews,
   firstName,
+  credits,
 }: {
   resumes: Resume[];
   firstName: string;
   generations: Generation[];
+  credits: {
+    planKey: "FREE" | "PRO";
+    available: number;
+    allowance: number;
+    monthlyAvailable: number;
+    purchasedAvailable: number;
+    monthlyUsed: number;
+    monthlyReserved: number;
+    resetAt: Date;
+  };
   applicationStats: {
     total: number;
     interviews: number;
@@ -98,6 +109,62 @@ export default function DashboardUI({
             </>
           }
         />
+
+        <section
+          className="mb-6 flex flex-col gap-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:flex-row sm:items-center sm:justify-between"
+          aria-label="AI credit balance"
+        >
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand-cobalt)]">
+              {credits.planKey === "PRO" ? "Pro" : "Free"} plan
+            </p>
+            <p className="mt-1 text-2xl font-semibold text-[var(--brand-ink)]">
+              {credits.available}{" "}
+              <span className="text-base font-normal text-[var(--muted)]">
+                total AI credits left
+              </span>
+            </p>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {credits.monthlyAvailable} monthly · {credits.purchasedAvailable} purchased
+            </p>
+          </div>
+          <div className="min-w-0 flex-1 sm:max-w-xs">
+            <div
+              className="h-2 overflow-hidden rounded-full bg-[var(--brand-warm-white)]"
+              role="progressbar"
+              aria-label="Monthly AI credits used"
+              aria-valuemin={0}
+              aria-valuemax={credits.allowance}
+              aria-valuenow={Math.min(
+                credits.allowance,
+                credits.monthlyUsed + credits.monthlyReserved,
+              )}
+            >
+              <div
+                className="h-full rounded-full bg-[var(--brand-cobalt)]"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round(
+                      ((credits.monthlyUsed + credits.monthlyReserved) /
+                        Math.max(1, credits.allowance)) *
+                        100,
+                    ),
+                  )}%`,
+                }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-[var(--muted)]">
+              Refreshes {credits.resetAt.toLocaleDateString("en-CA")}
+            </p>
+          </div>
+          <Link
+            href="/billing"
+            className="text-sm font-semibold text-[var(--brand-cobalt)] hover:underline"
+          >
+            View plan &amp; credits
+          </Link>
+        </section>
 
         <ApplicationInsights stats={applicationStats} />
         <ScheduledApplications

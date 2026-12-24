@@ -13,6 +13,7 @@ import ToolPageShell, {
 import ToolForm from "@/app/components/tools/ToolForm";
 import ResumeInput from "@/app/components/tools/ResumeInput";
 import GenerateButton from "@/app/components/tools/GenerateButton";
+import GenerationPreferenceControls from "@/app/components/tools/GenerationPreferenceControls";
 import LoadingProgress, {
   LoadingStep,
 } from "@/app/components/tools/LoadingProgress";
@@ -27,6 +28,12 @@ import SummaryCard from "@/app/components/tools/SummaryCard";
 import AnonStickyCTA from "@/app/components/misc/StickyCTA";
 import QuickStartSamples from "@/app/components/tools/QuickStartSamples";
 import { SAMPLE_RESUME_TEXT } from "@/app/constant/toolSamples";
+import {
+  DEFAULT_SUMMARY_PREFERENCES,
+  MAX_GENERATION_CONTEXT_CHARS,
+  SUMMARY_PREFERENCES,
+  type SummaryGenerationPreferences,
+} from "@/app/lib/ai/generator-preferences";
 
 const LOADING_STEPS: LoadingStep[] = [
   { label: "Reading your resume", doneLabel: "parsed", doneVariant: "text" },
@@ -39,13 +46,20 @@ export default function ResumeSummaryPage() {
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [showSignupCTA, setShowSignupCTA] = useState(false);
   const [dismissedCTA, setDismissedCTA] = useState(false);
+  const [preferences, setPreferences] = useState<SummaryGenerationPreferences>(
+    DEFAULT_SUMMARY_PREFERENCES,
+  );
 
   const { isSignedIn } = useUser();
 
   const { result, loading, loadingStep, generate } =
     useToolEngine<SummaryResult>({
       apiRoute: "/api/tailor",
-      buildBody: () => ({ resume, mode: TAILOR_MODES.SUMMARY_ONLY }),
+      buildBody: () => ({
+        resume,
+        mode: TAILOR_MODES.SUMMARY_ONLY,
+        generationPreferences: preferences,
+      }),
       validate: () => {
         if (!resume.trim()) return "Please paste your resume.";
         return null;
@@ -135,14 +149,40 @@ export default function ResumeSummaryPage() {
           />,
         ]}
         cta={
-          <GenerateButton
-            onClick={generate}
-            disabled={loading || uploadingPdf || !hasResume}
-            loading={loading}
-            label="Generate summary →"
-            loadingLabel="Generating…"
-            hint={!hasResume ? "Paste your resume to unlock a summary." : undefined}
-          />
+          <div className="space-y-4">
+            <GenerationPreferenceControls
+              idPrefix="summary-generator"
+              preferences={preferences}
+              toneOptions={SUMMARY_PREFERENCES.tones}
+              lengthOptions={SUMMARY_PREFERENCES.lengths}
+              emphasisOptions={SUMMARY_PREFERENCES.emphases}
+              onToneChange={(tone) =>
+                setPreferences((current) => ({ ...current, tone }))
+              }
+              onLengthChange={(length) =>
+                setPreferences((current) => ({ ...current, length }))
+              }
+              onEmphasisChange={(emphasis) =>
+                setPreferences((current) => ({ ...current, emphasis }))
+              }
+              onAdditionalContextChange={(additionalContext) =>
+                setPreferences((current) => ({
+                  ...current,
+                  additionalContext,
+                }))
+              }
+              maxContextChars={MAX_GENERATION_CONTEXT_CHARS}
+              disabled={loading}
+            />
+            <GenerateButton
+              onClick={generate}
+              disabled={loading || uploadingPdf || !hasResume}
+              loading={loading}
+              label="Generate summary →"
+              loadingLabel="Generating…"
+              hint={!hasResume ? "Paste your resume to unlock a summary." : undefined}
+            />
+          </div>
         }
         tips={
           !loading && !result ? (
