@@ -395,6 +395,17 @@ function webhookRequest(eventId, signature = "valid") {
   });
 }
 
+async function captureConsoleErrors(operation) {
+  const originalError = console.error;
+  const entries = [];
+  console.error = (...args) => entries.push(args);
+  try {
+    return { result: await operation(), entries };
+  } finally {
+    console.error = originalError;
+  }
+}
+
 describe("Dodo checkout and webhook integration", () => {
   it("creates a credit-pack checkout only for an authenticated allowlisted request", async () => {
     let createdKey = null;
@@ -458,15 +469,112 @@ describe("Dodo checkout and webhook integration", () => {
         },
       });
 
-    const response = await handler(
-      new Request("https://applycraft.test/api/billing/credit-packs/checkout", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ productKey: "starter" }),
-      }),
+    const { result: response, entries } = await captureConsoleErrors(() =>
+      handler(
+        new Request("https://applycraft.test/api/billing/credit-packs/checkout", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-vercel-id": "vercel-request-123",
+          },
+          body: JSON.stringify({ productKey: "starter" }),
+        }),
+      ),
     );
     assert.equal(response.status, 502);
     assert.equal(canceledPurchaseId, "purchase-2");
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0][0], "[DODO CREDIT PACK CHECKOUT ERROR]");
+    assert.equal(entries[0][1].stage, "createCheckoutUrl");
+    assert.equal(entries[0][1].name, "Error");
+    assert.equal(entries[0][1].message, "Provider unavailable.");
+    assert.match(entries[0][1].stack, /Provider unavailable\./);
+    assert.equal(entries[0][1].requestId, "vercel-request-123");
+    assert.doesNotMatch(JSON.stringify(entries), /customer@example\.test|starter/);
+  });
+
+  it("logs purchase-creation failures without attempting cancellation", async () => {
+    let canceled = false;
+    const handler =
+      creditPackCheckoutHandler.createDodoCreditPackCheckoutHandler({
+        async getAuthenticatedUser() {
+          return { id: "user-1", email: "customer@example.test" };
+        },
+        async createPurchase() {
+          throw new Error("Purchase insert failed.");
+        },
+        async createCheckoutUrl() {
+          assert.fail("Checkout creation must not run after purchase failure.");
+        },
+        async cancelPurchase() {
+          canceled = true;
+        },
+      });
+
+    const { result: response, entries } = await captureConsoleErrors(() =>
+      handler(
+        new Request("https://applycraft.test/api/billing/credit-packs/checkout", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-vercel-id": "vercel-request-456",
+          },
+          body: JSON.stringify({ productKey: "plus" }),
+        }),
+      ),
+    );
+
+    assert.equal(response.status, 502);
+    assert.equal(canceled, false);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0][1].stage, "createPurchase");
+    assert.equal(entries[0][1].name, "Error");
+    assert.equal(entries[0][1].message, "Purchase insert failed.");
+    assert.match(entries[0][1].stack, /Purchase insert failed\./);
+    assert.equal(entries[0][1].requestId, "vercel-request-456");
+    assert.doesNotMatch(JSON.stringify(entries), /customer@example\.test|plus/);
+  });
+
+  it("logs cancellation failures separately and preserves the review response", async () => {
+    const handler =
+      creditPackCheckoutHandler.createDodoCreditPackCheckoutHandler({
+        async getAuthenticatedUser() {
+          return { id: "user-1", email: "customer@example.test" };
+        },
+        async createPurchase() {
+          return { id: "purchase-3" };
+        },
+        async createCheckoutUrl() {
+          throw new Error("Provider unavailable.");
+        },
+        async cancelPurchase() {
+          throw new Error("Cancellation update failed.");
+        },
+      });
+
+    const { result: response, entries } = await captureConsoleErrors(() =>
+      handler(
+        new Request("https://applycraft.test/api/billing/credit-packs/checkout", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-vercel-id": "vercel-request-789",
+          },
+          body: JSON.stringify({ productKey: "pro" }),
+        }),
+      ),
+    );
+
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), {
+      error: "Checkout could not start and its pending purchase needs review.",
+    });
+    assert.equal(entries.length, 2);
+    assert.equal(entries[0][1].stage, "createCheckoutUrl");
+    assert.equal(entries[0][1].message, "Provider unavailable.");
+    assert.equal(entries[1][1].stage, "cancellation after failure");
+    assert.equal(entries[1][1].message, "Cancellation update failed.");
+    assert.equal(entries[1][1].requestId, "vercel-request-789");
   });
 
   it("rejects checkout before reading a body when no authenticated user exists", async () => {
