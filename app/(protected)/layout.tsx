@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@clerk/nextjs/server";
 import WorkspaceShell from "@/app/components/workspace/WorkspaceShell";
 import { canAccessAnalytics } from "@/app/lib/internal-access";
-import { getUserEntitlements } from "@/app/lib/billing/entitlements";
 import { syncUser } from "@/app/lib/sync-user";
 import AccountSyncNotice from "@/app/components/workspace/AccountSyncNotice";
 
@@ -25,15 +24,8 @@ export default async function ProtectedLayout({
         emails: user.emailAddresses.map((email) => email.emailAddress),
       })
     : false;
-  const billingPlanKey = dbUser
-    ? (await getUserEntitlements(dbUser.id)).planKey
-    : null;
-
   return (
-    <WorkspaceShell
-      canSeeAnalytics={canSeeAnalytics}
-      billingPlanKey={billingPlanKey}
-    >
+    <WorkspaceShell canSeeAnalytics={canSeeAnalytics}>
       {dbUser ? children : <AccountSyncNotice />}
     </WorkspaceShell>
   );

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import ts from "typescript";
 
+const nodeRequire = createRequire(import.meta.url);
+const React = nodeRequire("react");
+const { renderToStaticMarkup } = nodeRequire("react-dom/server");
 const source = readFileSync(
   new URL("./dodo-client.ts", import.meta.url),
   "utf8",
@@ -64,6 +68,77 @@ function withEnvironment(values, callback) {
 }
 
 describe("Dodo environment configuration", () => {
+  it("renders only the available credit packs as current pricing offers", () => {
+    const pricingSource = readFileSync(
+      new URL(
+        "../../(marketing)/(public)/pricing/PricingExperience.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const compiledPricing = ts.transpileModule(pricingSource, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText;
+    const asDefaultModule = (value) => ({ __esModule: true, default: value });
+    const localRequire = (specifier) => {
+      if (specifier === "next/link") {
+        return asDefaultModule(({ href, children, ...props }) =>
+          React.createElement("a", { href, ...props }, children),
+        );
+      }
+      if (
+        specifier === "@/app/components/billing/CreditPackPurchaseButtons"
+      ) {
+        return asDefaultModule(({ packs }) =>
+          React.createElement(
+            "div",
+            { "data-credit-pack-keys": packs.map((pack) => pack.key).join(",") },
+            "Existing credit-pack checkout",
+          ),
+        );
+      }
+      if (specifier === "@/app/lib/billing/pricing-flow") {
+        return {
+          getAuthPageHref: (page, path) =>
+            `/${page}?redirect_url=${encodeURIComponent(path)}`,
+        };
+      }
+      return nodeRequire(specifier);
+    };
+    const pricingModule = { exports: {} };
+    new Function("require", "module", "exports", compiledPricing)(
+      localRequire,
+      pricingModule,
+      pricingModule.exports,
+    );
+    const PricingExperience = pricingModule.exports.default;
+    const packs = [
+      { key: "starter", name: "Starter", credits: 10, priceMinor: 399, currency: "CAD" },
+      { key: "plus", name: "Plus", credits: 30, priceMinor: 999, currency: "CAD" },
+      { key: "pro", name: "Pro", credits: 75, priceMinor: 1999, currency: "CAD" },
+    ];
+
+    const guestMarkup = renderToStaticMarkup(
+      React.createElement(PricingExperience, { packs, isSignedIn: false }),
+    );
+    const accountMarkup = renderToStaticMarkup(
+      React.createElement(PricingExperience, { packs, isSignedIn: true }),
+    );
+
+    for (const pack of packs) {
+      assert.match(guestMarkup, new RegExp(pack.name));
+      assert.match(guestMarkup, new RegExp(`${pack.credits} non-expiring credits`));
+      assert.match(guestMarkup, new RegExp(`${(pack.priceMinor / 100).toFixed(2)}`));
+    }
+    assert.doesNotMatch(guestMarkup, /PRO_MONTHLY|PRO_ANNUAL|Choose this Pro plan/);
+    assert.match(guestMarkup, /Coming in a future update/);
+    assert.match(accountMarkup, /data-credit-pack-keys="starter,plus,pro"/);
+  });
+
   it("uses test-mode-specific credentials and product mapping", () =>
     withEnvironment(
       {
@@ -93,6 +168,37 @@ describe("Dodo environment configuration", () => {
         assert.equal(
           dodoClient.getDodoCreditPack("starter").productId,
           productRegistry.products.credit_packs.starter.test,
+        );
+        assert.deepEqual(
+          ["starter", "plus", "pro"].map((key) => {
+            const pack = dodoClient.getDodoCreditPackDetails(key);
+            return {
+              key: pack.key,
+              credits: pack.credits,
+              priceMinor: pack.priceMinor,
+              productId: dodoClient.getDodoCreditPack(key).productId,
+            };
+          }),
+          [
+            {
+              key: "starter",
+              credits: 10,
+              priceMinor: 399,
+              productId: productRegistry.products.credit_packs.starter.test,
+            },
+            {
+              key: "plus",
+              credits: 30,
+              priceMinor: 999,
+              productId: productRegistry.products.credit_packs.plus.test,
+            },
+            {
+              key: "pro",
+              credits: 75,
+              priceMinor: 1999,
+              productId: productRegistry.products.credit_packs.pro.test,
+            },
+          ],
         );
       },
     ));
@@ -140,6 +246,16 @@ describe("Dodo environment configuration", () => {
         assert.equal(
           dodoClient.getDodoCreditPack("starter").productId,
           productRegistry.products.credit_packs.starter.live,
+        );
+        assert.deepEqual(
+          ["starter", "plus", "pro"].map((key) =>
+            dodoClient.getDodoCreditPack(key).productId,
+          ),
+          [
+            productRegistry.products.credit_packs.starter.live,
+            productRegistry.products.credit_packs.plus.live,
+            productRegistry.products.credit_packs.pro.live,
+          ],
         );
       },
     ));

@@ -102,7 +102,12 @@ function makeTransaction(state) {
               row.status === where.status &&
               row.payload?.[field] === expected,
           )
-          .map(({ providerEventId, payload }) => ({ providerEventId, payload }));
+          .map(({ id, providerEventId, eventType, payload }) => ({
+            id,
+            providerEventId,
+            eventType,
+            payload,
+          }));
       },
       async findUnique({ where }) {
         return (
@@ -271,6 +276,10 @@ function paymentEvent(type, timestamp, overrides = {}) {
       settlement_amount: 1199,
       settlement_currency: "CAD",
       total_amount: 1199,
+      tax: 0,
+      discount_id: null,
+      discounts: null,
+      status: "succeeded",
       subscription_id: "sub_test_1",
       product_cart: [{ product_id: PRODUCT_IDS.PRO_MONTHLY, quantity: 1 }],
       ...overrides,
@@ -323,6 +332,9 @@ function creditPackPaymentEvent(type, timestamp, overrides = {}) {
     payment_id: "pay_pack_1",
     subscription_id: null,
     total_amount: 399,
+    tax: 0,
+    discount_id: null,
+    discounts: null,
     metadata: {
       applycraft_user_id: "user-1",
       applycraft_credit_purchase_id: "pack-purchase-1",
@@ -903,6 +915,395 @@ describe("Dodo checkout and webhook integration", () => {
     assert.equal(state.creditPackPurchases[0].status, "PAID");
     assert.equal(state.creditPackPurchases[0].providerPaymentId, "pay_pack_1");
     assert.equal(state.creditPackPurchases[0].creditsGranted, 10);
+  });
+
+  it("validates tax-inclusive credit-pack payments without comparing tax as the purchase price", async () => {
+    const state = makeState();
+    state.creditPackPurchases.push(
+      creditPackPurchase({
+        id: "pack-purchase-pro",
+        productKey: "pro",
+        providerProductId: "pdt_0NukYtCbo71PNC25ToNav",
+        creditsGranted: 75,
+        amountMinor: 1999,
+      }),
+    );
+    await apply(
+      state,
+      "whk_pack_tax_inclusive",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+        {
+          payment_id: "pay_0NuxJpnhValYsWioRa6ZU",
+          metadata: {
+            applycraft_user_id: "user-1",
+            applycraft_credit_purchase_id: "pack-purchase-pro",
+            applycraft_credit_pack_key: "pro",
+          },
+          product_cart: [
+            {
+              product_id: "pdt_0NukYtCbo71PNC25ToNav",
+              quantity: 1,
+            },
+          ],
+          total_amount: 2259,
+          tax: 260,
+        },
+      ),
+    );
+
+    assert.equal(state.creditPackPurchases[0].status, "PAID");
+    const audit = state.billingEvents.find(
+      (row) => row.providerEventId === "whk_pack_tax_inclusive",
+    );
+    assert.equal(audit.payload.validTax, true);
+    assert.equal(audit.payload.validAmount, true);
+    assert.equal(audit.payload.discounted, false);
+  });
+
+  it("rejects mismatched pre-tax amounts, missing tax, invalid tax, and discounts", async () => {
+    const mismatchState = makeState();
+    mismatchState.creditPackPurchases.push(
+      creditPackPurchase({ providerPaymentId: "pay_pack_1" }),
+    );
+    await apply(
+      mismatchState,
+      "whk_pack_pretax_mismatch",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+          { total_amount: 401, tax: 1 },
+      ),
+    );
+    assert.equal(
+      mismatchState.creditPackPurchases[0].status,
+      "RECONCILIATION_REQUIRED",
+    );
+
+    for (const [eventId, tax] of [
+      ["whk_pack_missing_tax", null],
+      ["whk_pack_negative_tax", -1],
+      ["whk_pack_fractional_tax", 1.5],
+    ]) {
+      const state = makeState();
+      state.creditPackPurchases.push(
+        creditPackPurchase({ providerPaymentId: "pay_pack_1" }),
+      );
+      await apply(
+        state,
+        eventId,
+        creditPackPaymentEvent(
+          "payment.succeeded",
+          "2026-12-23T12:00:00.000Z",
+          { tax },
+        ),
+      );
+      assert.equal(
+        state.creditPackPurchases[0].status,
+        "RECONCILIATION_REQUIRED",
+      );
+    }
+
+    const discountedState = makeState();
+    discountedState.creditPackPurchases.push(
+      creditPackPurchase({ providerPaymentId: "pay_pack_1" }),
+    );
+    await apply(
+      discountedState,
+      "whk_pack_discount",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+        {
+          discount_id: "disc_test",
+          discounts: [
+            {
+              amount: 100,
+              code: "TEST",
+            },
+          ],
+        },
+      ),
+    );
+    assert.equal(
+      discountedState.creditPackPurchases[0].status,
+      "RECONCILIATION_REQUIRED",
+    );
+  });
+
+  it("recovers valid reconciliation-required purchases transactionally and preserves counters", async () => {
+    const state = makeState();
+    state.creditPackPurchases.push(
+      creditPackPurchase({
+        providerPaymentId: "pay_pack_1",
+        status: "RECONCILIATION_REQUIRED",
+        creditsUsed: 2,
+        creditsReserved: 3,
+      }),
+    );
+    await apply(
+      state,
+      "whk_pack_original_success",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+        { total_amount: 500, tax: 101 },
+      ),
+    );
+
+    const tx = makeTransaction(state);
+    const result = await processor.recoverCreditPackPurchase(
+      tx,
+      "pack-purchase-1",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+        { total_amount: 399, tax: 0 },
+      ).data,
+    );
+
+    assert.equal(result, "PAID");
+    assert.equal(state.creditPackPurchases[0].status, "PAID");
+    assert.equal(state.creditPackPurchases[0].creditsUsed, 2);
+    assert.equal(state.creditPackPurchases[0].creditsReserved, 3);
+    const audit = state.billingEvents.find(
+      (row) => row.eventType === "payment.succeeded",
+    );
+    assert.equal(audit.payload.recovery.decision, "PAID");
+  });
+
+  it("rejects recovery when payment purchase metadata does not match the purchase", async () => {
+    const state = makeState();
+    state.creditPackPurchases.push(
+      creditPackPurchase({
+        providerPaymentId: "pay_pack_1",
+        status: "RECONCILIATION_REQUIRED",
+      }),
+    );
+    await apply(
+      state,
+      "whk_pack_original_success",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+      ),
+    );
+
+    const mismatched = creditPackPaymentEvent(
+      "payment.succeeded",
+      "2026-12-23T12:00:00.000Z",
+      {
+        metadata: {
+          applycraft_user_id: "user-1",
+          applycraft_credit_purchase_id: "different-purchase-id",
+          applycraft_credit_pack_key: "starter",
+        },
+      },
+    ).data;
+    const result = await processor.recoverCreditPackPurchase(
+      makeTransaction(state),
+      "pack-purchase-1",
+      mismatched,
+    );
+
+    assert.equal(result, "RECONCILIATION_REQUIRED");
+    assert.equal(
+      state.creditPackPurchases[0].status,
+      "RECONCILIATION_REQUIRED",
+    );
+  });
+
+  it("does not recover refunded or disputed purchases, and later refund/dispute events block recovery", async () => {
+    for (const status of ["REFUNDED", "DISPUTED"]) {
+      const state = makeState();
+      state.creditPackPurchases.push(
+        creditPackPurchase({
+          providerPaymentId: "pay_pack_1",
+          status,
+        }),
+      );
+      const result = await processor.recoverCreditPackPurchase(
+        makeTransaction(state),
+        "pack-purchase-1",
+        creditPackPaymentEvent(
+          "payment.succeeded",
+          "2026-12-23T12:00:00.000Z",
+        ).data,
+      );
+      assert.equal(result, status);
+      assert.equal(state.creditPackPurchases[0].status, status);
+    }
+
+    const state = makeState();
+    state.creditPackPurchases.push(
+      creditPackPurchase({
+        providerPaymentId: "pay_pack_1",
+        status: "RECONCILIATION_REQUIRED",
+        creditsUsed: 2,
+      }),
+    );
+    await apply(
+      state,
+      "whk_pack_original_success",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+        { total_amount: 500, tax: 101 },
+      ),
+    );
+    await apply(
+      state,
+      "whk_pack_later_refund",
+      refundEvent("2026-12-23T12:10:00.000Z", {
+        payment_id: "pay_pack_1",
+        amount: 399,
+      }),
+    );
+    const result = await processor.recoverCreditPackPurchase(
+      makeTransaction(state),
+      "pack-purchase-1",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+      ).data,
+    );
+    assert.equal(result, "RECONCILIATION_REQUIRED");
+    assert.equal(
+      state.creditPackPurchases[0].status,
+      "RECONCILIATION_REQUIRED",
+    );
+
+    const disputeState = makeState();
+    disputeState.creditPackPurchases.push(
+      creditPackPurchase({
+        providerPaymentId: "pay_pack_1",
+        status: "RECONCILIATION_REQUIRED",
+      }),
+    );
+    await apply(
+      disputeState,
+      "whk_pack_original_success",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+        { total_amount: 500, tax: 101 },
+      ),
+    );
+    await apply(
+      disputeState,
+      "whk_pack_later_dispute",
+      disputeEvent("dispute.opened", "2026-12-23T12:10:00.000Z"),
+    );
+    const disputeResult = await processor.recoverCreditPackPurchase(
+      makeTransaction(disputeState),
+      "pack-purchase-1",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+      ).data,
+    );
+    assert.equal(disputeResult, "RECONCILIATION_REQUIRED");
+    assert.equal(
+      disputeState.creditPackPurchases[0].status,
+      "RECONCILIATION_REQUIRED",
+    );
+  });
+
+  it("uses chronological dispute outcomes when deciding whether recovery is safe", async () => {
+    const payment = creditPackPaymentEvent(
+      "payment.succeeded",
+      "2026-12-23T12:00:00.000Z",
+    ).data;
+
+    for (const disputeType of ["dispute.opened", "dispute.lost"]) {
+      const state = makeState();
+      state.creditPackPurchases.push(
+        creditPackPurchase({
+          providerPaymentId: "pay_pack_1",
+          status: "RECONCILIATION_REQUIRED",
+        }),
+      );
+      await apply(
+        state,
+        "whk_pack_original_success",
+        creditPackPaymentEvent(
+          "payment.succeeded",
+          "2026-12-23T12:00:00.000Z",
+        ),
+      );
+      await apply(
+        state,
+        `whk_pack_${disputeType.replace(".", "_")}`,
+        disputeEvent(disputeType, "2026-12-23T12:10:00.000Z"),
+      );
+      const result = await processor.recoverCreditPackPurchase(
+        makeTransaction(state),
+        "pack-purchase-1",
+        payment,
+      );
+      assert.equal(result, "RECONCILIATION_REQUIRED");
+    }
+
+    const wonState = makeState();
+    wonState.creditPackPurchases.push(
+      creditPackPurchase({
+        providerPaymentId: "pay_pack_1",
+        status: "RECONCILIATION_REQUIRED",
+      }),
+    );
+    await apply(
+      wonState,
+      "whk_pack_original_success",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+      ),
+    );
+    await apply(
+      wonState,
+      "whk_pack_won",
+      disputeEvent("dispute.won", "2026-12-23T12:10:00.000Z"),
+    );
+    const wonResult = await processor.recoverCreditPackPurchase(
+      makeTransaction(wonState),
+      "pack-purchase-1",
+      payment,
+    );
+    assert.equal(wonResult, "PAID");
+    assert.equal(wonState.creditPackPurchases[0].status, "PAID");
+
+    const supersededState = makeState();
+    supersededState.creditPackPurchases.push(
+      creditPackPurchase({
+        providerPaymentId: "pay_pack_1",
+        status: "RECONCILIATION_REQUIRED",
+      }),
+    );
+    await apply(
+      supersededState,
+      "whk_pack_original_success",
+      creditPackPaymentEvent(
+        "payment.succeeded",
+        "2026-12-23T12:00:00.000Z",
+      ),
+    );
+    await apply(
+      supersededState,
+      "whk_pack_won_first",
+      disputeEvent("dispute.won", "2026-12-23T12:10:00.000Z"),
+    );
+    await apply(
+      supersededState,
+      "whk_pack_lost_later",
+      disputeEvent("dispute.lost", "2026-12-23T12:20:00.000Z"),
+    );
+    const supersededResult = await processor.recoverCreditPackPurchase(
+      makeTransaction(supersededState),
+      "pack-purchase-1",
+      payment,
+    );
+    assert.equal(supersededResult, "RECONCILIATION_REQUIRED");
   });
 
   it("does not grant credits for failed, canceled, or mismatched payments", async () => {

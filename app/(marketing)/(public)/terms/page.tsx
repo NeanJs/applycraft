@@ -87,8 +87,8 @@ export default function TermsPage() {
             Check generated content for accuracy before you use it.
           </li>
           <li className="rounded-2xl bg-[var(--brand-warm-white)] p-4">
-            <strong className="block text-[var(--brand-ink)]">Free means free</strong>
-            Paid checkout is not enabled. There is no trial clock or charge.
+            <strong className="block text-[var(--brand-ink)]">Credit packs only</strong>
+            Packs are optional one-time purchases. Subscriptions are not currently offered.
           </li>
         </ul>
       </section>
@@ -115,15 +115,15 @@ export default function TermsPage() {
           </LegalItem>
         </TermsSection>
 
-        <TermsSection title="6–8. Plans, credits, and payments">
-          <LegalItem title="6. Plans and credits">
-            The Free plan is CAD $0 and includes 5 AI credits per monthly allowance period. Pro Monthly is CAD $11.99 per month and Pro Annual is CAD $99.99 per year, with 50 AI credits per monthly allowance period on both plans. Annual billing costs CAD $43.89 less than twelve monthly payments at the current listed prices. Resume tailoring uses 3 credits; ATS analysis and cover-letter generation use 2 each; bullet improvement and summary generation use 1 each. Usage is measured on the server. Unused credits do not roll over. There is no free trial. The Job Tracker is available to Free and Pro users.
+        <TermsSection title="6–8. Credits and payments">
+          <LegalItem title="6. Credits">
+            Free accounts include 5 AI credits; the reset date is shown in Billing. Credit packs are optional one-time purchases: Starter includes 10 credits for CAD $3.99, Plus includes 30 credits for CAD $9.99, and Pro includes 75 credits for CAD $19.99. Purchased credits do not expire; included free credits reset on the date shown and do not roll over. Resume tailoring uses 3 credits; ATS analysis and cover-letter generation use 2 each; bullet improvement and summary generation use 1 each. Usage is measured on the server. The Job Tracker does not use AI credits.
           </LegalItem>
-          <LegalItem title="7. Subscription status">
-            Paid checkout is not currently enabled and no subscription should be understood as active until a valid, provider-verified payment record exists. Once implemented, monthly or annual renewal will occur only according to a confirmed subscription, cancellation will prevent the next renewal, and access will continue through the valid paid period unless termination for a material violation applies.
+          <LegalItem title="7. Credit-pack purchases">
+            Credit packs are currently the only purchase option. Pack prices and credit amounts are shown before checkout. A purchase becomes available only after Dodo Payments confirms the payment. ApplyCraft does not currently offer subscription checkout.
           </LegalItem>
           <LegalItem title="8. Payment, refunds, and taxes">
-            No payment provider is currently selected or integrated. Future payment terms, taxes, invoices, refunds, chargebacks, and provider-specific terms will be disclosed before paid checkout is enabled. Nothing here removes rights that cannot be waived under applicable consumer law.
+            Credit-pack payments are processed through Dodo Payments. Applicable taxes may be added and are shown during checkout. Refunds, disputes, chargebacks, and other payment issues are handled according to applicable law and provider requirements. Nothing here removes rights that cannot be waived under applicable consumer law.
           </LegalItem>
         </TermsSection>
 
@@ -150,7 +150,7 @@ export default function TermsPage() {
       </div>
 
       <p className="mx-auto mt-7 max-w-3xl text-center text-xs leading-5 text-[var(--muted)]">
-        This plain-language presentation does not replace rights that apply under consumer law. We&apos;ll provide more payment detail before any paid checkout is enabled.
+        This plain-language presentation does not replace rights that apply under consumer law. Credit-pack price and payment details are shown before checkout.
       </p>
     </main>
   );

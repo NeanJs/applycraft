@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { syncUser } from "@/app/lib/sync-user";
-import { getUserEntitlements } from "@/app/lib/billing/entitlements";
 import { getCreditStatus } from "@/app/lib/billing/credits";
 import { prisma } from "@/app/lib/prisma";
 import BackButton from "@/app/components/navigation/BackButton";
-import CustomerPortalButton from "@/app/components/billing/CustomerPortalButton";
 import CreditPackPurchaseButtons from "@/app/components/billing/CreditPackPurchaseButtons";
 import CreditPackStatus from "@/app/components/billing/CreditPackStatus";
 import AccountSyncNotice from "@/app/components/workspace/AccountSyncNotice";
@@ -40,13 +37,8 @@ export default async function BillingPage({
 
   const purchaseId =
     typeof params.purchaseId === "string" ? params.purchaseId : null;
-  const [entitlements, credits, dodoCustomer, creditPurchases, creditTransactions, checkoutPurchase] = await Promise.all([
-    getUserEntitlements(dbUser.id),
+  const [credits, creditPurchases, creditTransactions, checkoutPurchase] = await Promise.all([
     getCreditStatus(dbUser.id),
-    prisma.billingCustomer.findUnique({
-      where: { userId_provider: { userId: dbUser.id, provider: "DODO" } },
-      select: { id: true },
-    }),
     prisma.creditPackPurchase.findMany({
       where: { userId: dbUser.id },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -81,18 +73,6 @@ export default async function BillingPage({
         })
       : Promise.resolve(null),
   ]);
-  const subscription = await prisma.subscription.findFirst({
-    where: { userId: dbUser.id, status: { in: ["ACTIVE", "CANCELED"] } },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: {
-      billingInterval: true,
-      status: true,
-      currentPeriodStart: true,
-      currentPeriodEnd: true,
-      cancelAtPeriodEnd: true,
-      endedAt: true,
-    },
-  });
   const creditUsage = Math.min(
     100,
     Math.round(((credits.monthlyUsed + credits.monthlyReserved) / Math.max(1, credits.allowance)) * 100),
@@ -105,19 +85,6 @@ export default async function BillingPage({
     plus: "Plus",
     pro: "Pro",
   };
-  const statusLabel =
-    entitlements.state === "NO_SUBSCRIPTION"
-      ? "Free plan"
-      : entitlements.state === "ACTIVE"
-        ? "Active"
-        : entitlements.state === "CANCELED"
-          ? "Ending soon"
-          : entitlements.state === "PAST_DUE"
-            ? "Needs attention"
-            : entitlements.state === "EXPIRED"
-              ? "Ended"
-              : "Free plan";
-
   return (
     <main className="mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-12">
       <div className="mb-5">
@@ -128,10 +95,10 @@ export default async function BillingPage({
           Your account
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--brand-ink)] sm:text-4xl">
-          Plan &amp; credits
+          Credits &amp; purchases
         </h1>
         <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
-          A clear view of what you have available. There are no surprise charges here.
+          Check your available balance and purchase one-time credit packs when you need them.
         </p>
       </header>
 
@@ -151,55 +118,7 @@ export default async function BillingPage({
         </p>
       )}
 
-      <div className="mt-7 grid items-start gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-        <section className="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-7">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm text-[var(--muted)]">Your current plan</p>
-              <h2 className="mt-1 text-2xl font-semibold text-[var(--brand-ink)]">
-                {entitlements.planKey === "PRO" ? "Pro" : "Free"}
-              </h2>
-            </div>
-            <span className="rounded-full bg-[var(--brand-soft-cobalt)] px-3 py-1 text-xs font-medium text-[var(--brand-cobalt)]">
-              {statusLabel}
-            </span>
-          </div>
-          {subscription && entitlements.planKey === "PRO" ? (
-            <div className="mt-5 space-y-2 rounded-2xl bg-[var(--brand-warm-white)] p-4 text-sm">
-              <p className="text-[var(--brand-ink)]">
-                {subscription.billingInterval === "YEARLY" ? "Annual" : "Monthly"} billing
-              </p>
-              <p className="text-[var(--muted)]">
-                Current paid period ends{" "}
-                {subscription.currentPeriodEnd?.toLocaleDateString("en-CA") ?? "on the date shown by your provider"}.
-              </p>
-              {subscription.cancelAtPeriodEnd && (
-                <p className="text-[var(--muted)]">
-                  Your Pro access continues until the end of this paid period.
-                </p>
-              )}
-            </div>
-          ) : (
-            <p className="mt-4 text-sm leading-6 text-[var(--muted)]">
-              Your Free plan includes the Job Tracker and {credits.allowance} AI credits each month.
-            </p>
-          )}
-          {dodoCustomer ? (
-            <CustomerPortalButton />
-          ) : entitlements.planKey === "PRO" ? (
-            <p className="mt-5 text-sm leading-6 text-[var(--muted)]">
-              Billing management is not available for this subscription yet.
-            </p>
-          ) : (
-            <Link
-              href="/pricing"
-              className="mt-4 inline-flex rounded-xl bg-[var(--brand-cobalt)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--brand-cobalt-hover)]"
-            >
-              Explore Pro plans
-            </Link>
-          )}
-        </section>
-
+      <div className="mt-7">
         <section className="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-7">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -212,13 +131,13 @@ export default async function BillingPage({
               </p>
             </div>
             <p className="text-sm text-[var(--muted)]">
-              Refreshes {credits.resetAt.toLocaleDateString("en-CA")}
+              Included credits reset {credits.resetAt.toLocaleDateString("en-CA")}
             </p>
           </div>
           <div
             className="mt-5 h-2.5 overflow-hidden rounded-full bg-[var(--brand-warm-white)]"
             role="progressbar"
-            aria-label="Monthly AI credits used or reserved"
+            aria-label="Included AI credits used or reserved"
             aria-valuemin={0}
             aria-valuemax={credits.allowance}
             aria-valuenow={Math.min(
@@ -232,14 +151,14 @@ export default async function BillingPage({
             />
           </div>
           <div className="mt-3 flex justify-between text-xs text-[var(--muted)]">
-            <span>{credits.monthlyUsed} monthly used</span>
+            <span>{credits.monthlyUsed} included used</span>
             {credits.monthlyReserved > 0 && (
               <span>{credits.monthlyReserved} in progress</span>
             )}
           </div>
           <dl className="mt-5 grid gap-2 rounded-2xl bg-[var(--brand-warm-white)] p-4 text-sm sm:grid-cols-2">
             <div className="flex justify-between gap-3">
-              <dt className="text-[var(--muted)]">Monthly credits left</dt>
+              <dt className="text-[var(--muted)]">Included credits left</dt>
               <dd className="font-semibold text-[var(--brand-ink)]">
                 {credits.monthlyAvailable}
               </dd>
@@ -264,7 +183,7 @@ export default async function BillingPage({
               <li className="flex justify-between gap-4"><span>Resume summary</span><span>1 credit</span></li>
             </ul>
             <p className="mt-3 text-xs leading-5 text-[var(--muted)]">
-              Unused credits reset monthly and don&apos;t roll over. Your Job Tracker doesn&apos;t use credits.
+              Included credits reset on the date shown and don&apos;t roll over. Purchased credits do not expire. Your Job Tracker doesn&apos;t use credits.
             </p>
           </details>
         </section>
@@ -273,10 +192,10 @@ export default async function BillingPage({
       <section className="mt-7 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-7">
         <div className="mb-5 max-w-2xl">
           <h2 className="text-xl font-semibold text-[var(--brand-ink)]">
-            Buy extra credits
+            Buy credit packs
           </h2>
           <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-            Monthly credits are used first. Purchased credits do not expire and are only added after Dodo confirms payment.
+            Included credits are used first. Purchased credits do not expire and are only added after Dodo confirms payment.
           </p>
         </div>
         <CreditPackPurchaseButtons packs={creditPacks} />

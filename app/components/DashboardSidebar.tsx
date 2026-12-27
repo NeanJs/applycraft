@@ -9,7 +9,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -26,14 +25,12 @@ import {
 export default function DashboardSidebar({
   canSeeAnalytics,
   isSignedIn,
-  billingPlanKey = null,
   collapsed = false,
   onToggleCollapsed,
   workspaceShell = false,
 }: {
   canSeeAnalytics: boolean;
   isSignedIn: boolean;
-  billingPlanKey?: "FREE" | "PRO" | null;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
   workspaceShell?: boolean;
@@ -126,44 +123,21 @@ export default function DashboardSidebar({
           )}
         </nav>
 
-        {isSignedIn && billingPlanKey && (
+        {isSignedIn && (
           <div
             className={`border-t border-[var(--line)] ${compact ? "p-2" : "p-4"}`}
           >
             <Link
-              href={billingPlanKey === "PRO" ? "/billing" : "/pricing"}
+              href="/billing"
               onClick={() => setMobileOpen(false)}
-              aria-label={
-                compact
-                  ? billingPlanKey === "PRO"
-                    ? "Manage Subscription"
-                    : "Upgrade to Pro"
-                  : undefined
-              }
-              title={
-                compact
-                  ? billingPlanKey === "PRO"
-                    ? "Manage Subscription"
-                    : "Upgrade to Pro"
-                  : undefined
-              }
-              className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-center text-sm font-semibold transition-colors ${
+              aria-label={compact ? "Buy credit packs" : undefined}
+              title={compact ? "Buy credit packs" : undefined}
+              className={`flex items-center justify-center gap-2 rounded-xl bg-[var(--brand-cobalt)] py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-cobalt-hover)] ${
                 compact ? "px-1" : "px-3"
-              } ${
-                billingPlanKey === "PRO"
-                  ? "text-[var(--brand-cobalt)] hover:bg-[var(--brand-soft-cobalt)]"
-                  : "bg-[var(--brand-cobalt)] text-white hover:bg-[var(--brand-cobalt-hover)]"
               }`}
             >
-              {billingPlanKey === "PRO" ? (
-                <CreditCard size={16} aria-hidden="true" />
-              ) : (
-                <Sparkles size={16} aria-hidden="true" />
-              )}
-              {!compact &&
-                (billingPlanKey === "PRO"
-                  ? "Manage Subscription"
-                  : "Upgrade to Pro")}
+              <CreditCard size={16} aria-hidden="true" />
+              {!compact && "Buy credit packs"}
             </Link>
           </div>
         )}

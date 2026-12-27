@@ -137,7 +137,6 @@ export default async function DashboardPage() {
         upcomingInterviews={applicationData.upcomingInterviews}
         firstName={firstName ?? "there"}
         credits={{
-          planKey: credits.planKey,
           available: credits.available,
           allowance: credits.allowance,
           monthlyAvailable: credits.monthlyAvailable,

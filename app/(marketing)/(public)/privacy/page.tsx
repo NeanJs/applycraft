@@ -86,7 +86,7 @@ export default function PrivacyPage() {
 
         <PolicySection title="Why do you use it?">
           <p>
-            Resume text and job descriptions are used to perform requested AI generation and to save results that you choose to associate with your account. Job application information supports the tracker. Usage records, AI credit reservations, subscriptions, and billing events are used to enforce the service, prevent duplicate or excessive use, and maintain account history.
+            Resume text and job descriptions are used to perform requested AI generation and to save results that you choose to associate with your account. Job application information supports the tracker. Usage records, AI credit reservations, credit-pack purchases, and billing events are used to enforce the service, prevent duplicate or excessive use, and maintain account history. Existing subscription records, where applicable, are retained as part of billing history; subscriptions are not offered for purchase in this release.
           </p>
         </PolicySection>
 
@@ -113,7 +113,7 @@ export default function PrivacyPage() {
             Clerk uses cookies and session technologies for authentication. ApplyCraft stores theme preference locally in your browser. Vercel may collect hosting, performance, and analytics information. Anonymous AI rate limits use IP-based counters.
           </p>
           <p>
-            ApplyCraft does not currently provide paid checkout and does not collect or store card numbers, CVVs, or payment credentials. If a payment provider is added, this policy will be updated before the feature is enabled. ApplyCraft will store only the provider and account linkage, invoice status, subscription status, and redacted event metadata needed for billing.
+            Credit-pack checkout is hosted by Dodo Payments. ApplyCraft does not receive or store card numbers, CVVs, or payment credentials. ApplyCraft stores provider and account linkage, credit-pack purchase and payment status, and redacted event metadata needed to process purchases and maintain billing history.
           </p>
         </PolicySection>
 

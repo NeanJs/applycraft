@@ -54,7 +54,11 @@ export default function CreditPackStatus({
       try {
         const response = await fetch(
           `/api/billing/credit-packs/${encodeURIComponent(purchaseId)}`,
-          { method: "POST" },
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "cancel" }),
+          },
         );
         const result: unknown = await response.json();
         if (

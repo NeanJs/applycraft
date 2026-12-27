@@ -98,15 +98,12 @@ function getPaymentEvent(event: WebhookPayload): PaymentWebhookEvent | null {
   ) {
     return null;
   }
-  const data = PaymentSchema.safeParse(event.data);
-  if (!data.success) {
-    throw new Error("Dodo payment webhook payload is invalid.");
-  }
+
   return {
     business_id: event.business_id,
     type: event.type,
     timestamp: event.timestamp,
-    data: data.data,
+    data: event.data as PaymentWebhookEvent["data"],
   };
 }
 
@@ -123,7 +120,8 @@ function getDisputeEvent(event: WebhookPayload): DisputeWebhookEvent | null {
     return null;
   }
   const parsed = DisputeSchema.safeParse(event.data);
-  if (!parsed.success) throw new Error("Dodo dispute webhook payload is invalid.");
+  if (!parsed.success)
+    throw new Error("Dodo dispute webhook payload is invalid.");
   return {
     type: event.type,
     timestamp: event.timestamp,
@@ -168,6 +166,75 @@ function compareEventOrder(
   return leftId.localeCompare(rightId);
 }
 
+function isSafeNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+interface CreditPackPaymentPayload {
+  payment_id: string;
+  currency: string;
+  customer: { customer_id: string };
+  metadata?: unknown;
+  product_cart?: Array<{ product_id: string; quantity: number }> | null;
+  total_amount: number;
+  tax?: number | null;
+  discount_id?: string | null;
+  discounts?: unknown[] | null;
+  status?: string | null;
+}
+
+function hasPaymentDiscount(payment: CreditPackPaymentPayload): boolean {
+  const legacyDiscount =
+    typeof payment.discount_id === "string" && payment.discount_id.trim() !== "";
+  return legacyDiscount || (Array.isArray(payment.discounts) && payment.discounts.length > 0);
+}
+
+interface CreditPackPaymentValidation {
+  validCart: boolean;
+  validTax: boolean;
+  validAmount: boolean;
+  discounted: boolean;
+  receivedTax: number | null;
+  preTaxAmount: number | null;
+}
+
+function validateCreditPackPayment(
+  payment: CreditPackPaymentPayload,
+  purchase: {
+    providerProductId: string;
+    amountMinor: number;
+    currency: string;
+  },
+): CreditPackPaymentValidation {
+  const cart = payment.product_cart ?? [];
+  const validCart =
+    cart.length === 1 &&
+    cart[0].product_id === purchase.providerProductId &&
+    cart[0].quantity === 1;
+  const validTotal = isSafeNonNegativeInteger(payment.total_amount);
+  const tax = isSafeNonNegativeInteger(payment.tax) ? payment.tax : null;
+  const validTax = tax !== null;
+  const preTaxAmount =
+    validTotal && validTax && tax !== null ? payment.total_amount - tax : null;
+  const discounted = hasPaymentDiscount(payment);
+  const validAmount =
+    validTotal &&
+    validTax &&
+    preTaxAmount !== null &&
+    preTaxAmount === purchase.amountMinor &&
+    payment.currency === purchase.currency &&
+    !discounted;
+
+  return {
+    validCart,
+    validTax,
+    validAmount,
+    discounted,
+    receivedTax: tax,
+    preTaxAmount,
+  };
+}
+
 async function isNewerEvent(
   tx: Transaction,
   eventId: string,
@@ -186,10 +253,13 @@ async function isNewerEvent(
 
   return !previous.some((candidate) => {
     const previousTimestamp = metadataString(candidate.payload, "occurredAt");
-    return (
-      previousTimestamp !== null &&
-      compareEventOrder(previousTimestamp, candidate.providerEventId, timestamp, eventId) >= 0
-    );
+    if (previousTimestamp === null) return true;
+    return compareEventOrder(
+      previousTimestamp,
+      candidate.providerEventId,
+      timestamp,
+      eventId,
+    ) >= 0;
   });
 }
 
@@ -238,7 +308,8 @@ async function getMappedCustomer(tx: Transaction, customerId: string) {
     },
     select: { id: true, userId: true },
   });
-  if (!customer) throw new Error("Dodo customer is not mapped to an internal user.");
+  if (!customer)
+    throw new Error("Dodo customer is not mapped to an internal user.");
   return customer;
 }
 
@@ -301,9 +372,9 @@ async function processSubscriptionEvent(
   const canceledAt = parseDate(data.cancelled_at);
   const endedAt =
     status === "EXPIRED"
-      ? parseDate(data.expires_at) ?? occurredAt
+      ? (parseDate(data.expires_at) ?? occurredAt)
       : status === "CANCELED" && !cancelAtPeriodEnd
-        ? canceledAt ?? occurredAt
+        ? (canceledAt ?? occurredAt)
         : null;
   const subscriptionData = {
     billingCustomerId: customer.id,
@@ -379,7 +450,9 @@ async function processCreditPackPayment(
     },
   });
   if (!purchase || !productKey) {
-    throw new Error("Dodo credit-pack payment is awaiting its purchase record.");
+    throw new Error(
+      "Dodo credit-pack payment is awaiting its purchase record.",
+    );
   }
 
   const mappedCustomer = await getMappedCustomer(
@@ -388,24 +461,21 @@ async function processCreditPackPayment(
   );
   if (
     mappedCustomer.userId !== purchase.userId ||
-    metadataString(payment.metadata, "applycraft_user_id") !== purchase.userId ||
+    metadataString(payment.metadata, "applycraft_user_id") !==
+      purchase.userId ||
     purchase.productKey !== productKey ||
     purchase.creditsGranted <= 0 ||
     (purchase.providerPaymentId !== null &&
       purchase.providerPaymentId !== payment.payment_id)
   ) {
-    throw new Error("Dodo credit-pack payment ownership or product does not match.");
+    throw new Error(
+      "Dodo credit-pack payment ownership or product does not match.",
+    );
   }
 
-  const cart = payment.product_cart ?? [];
-  const validCart =
-    cart.length === 1 &&
-    cart[0].product_id === purchase.providerProductId &&
-    cart[0].quantity === 1;
-  const validAmount =
-    Number.isSafeInteger(payment.total_amount) &&
-    payment.total_amount === purchase.amountMinor &&
-    payment.currency === purchase.currency;
+  const validation = validateCreditPackPayment(payment, purchase);
+  const { validCart, validAmount, validTax, discounted, receivedTax, preTaxAmount } =
+    validation;
   const eventTimestamp = occurredAt.toISOString();
   await tx.billingEvent.update({
     where: { id: eventRowId },
@@ -416,9 +486,13 @@ async function processCreditPackPayment(
         occurredAt: eventTimestamp,
         status: event.type,
         receivedAmount: payment.total_amount,
+        receivedTax,
+        preTaxAmount,
         receivedCurrency: payment.currency,
         validCart,
+        validTax,
         validAmount,
+        discounted,
       },
     },
   });
@@ -465,6 +539,173 @@ async function processCreditPackPayment(
   });
 }
 
+export async function recoverCreditPackPurchase(
+  tx: Transaction,
+  purchaseId: string,
+  payment: CreditPackPaymentPayload,
+  recoveredAt = new Date(),
+): Promise<"PAID" | "RECONCILIATION_REQUIRED" | "REFUNDED" | "DISPUTED"> {
+  const purchase = await tx.creditPackPurchase.findUnique({
+    where: { id: purchaseId },
+    select: {
+      id: true,
+      userId: true,
+      productKey: true,
+      providerProductId: true,
+      providerPaymentId: true,
+      creditsGranted: true,
+      creditsUsed: true,
+      creditsReserved: true,
+      amountMinor: true,
+      currency: true,
+      status: true,
+      paidAt: true,
+      refundedAt: true,
+    },
+  });
+  if (!purchase) throw new Error("The credit-pack purchase was not found.");
+
+  if (purchase.status === "PAID") return "PAID";
+  if (purchase.status === "REFUNDED") return "REFUNDED";
+  if (purchase.status === "DISPUTED") return "DISPUTED";
+  if (purchase.status !== "RECONCILIATION_REQUIRED") {
+    throw new Error("Only reconciliation-required purchases may be recovered.");
+  }
+  if (!purchase.providerPaymentId || purchase.providerPaymentId !== payment.payment_id) {
+    throw new Error("The Dodo payment ID does not match the purchase.");
+  }
+
+  const productKey = getCreditPackKey(
+    metadataString(payment.metadata, "applycraft_credit_pack_key"),
+  );
+  const mappedCustomer = await getMappedCustomer(
+    tx,
+    payment.customer.customer_id,
+  );
+  const ownershipValid =
+    mappedCustomer.userId === purchase.userId &&
+    metadataString(payment.metadata, "applycraft_user_id") === purchase.userId &&
+    metadataString(
+      payment.metadata,
+      "applycraft_credit_purchase_id",
+    ) === purchase.id &&
+    purchase.productKey === productKey &&
+    purchase.creditsGranted > 0;
+  const validation = validateCreditPackPayment(payment, purchase);
+  const succeeded =
+    payment.status === "succeeded" &&
+    ownershipValid &&
+    validation.validCart &&
+    validation.validAmount &&
+    !validation.discounted;
+
+  const laterEvents = await tx.billingEvent.findMany({
+    where: {
+      provider: PROVIDER,
+      status: "PROCESSED",
+      payload: { path: ["paymentId"], equals: payment.payment_id },
+    },
+    select: {
+      id: true,
+      providerEventId: true,
+      eventType: true,
+      payload: true,
+    },
+  });
+  const refundOrDisputeBlocksRecovery = (() => {
+    const refundEvents = laterEvents.filter((row) =>
+      row.eventType.startsWith("refund."),
+    );
+    if (refundEvents.length > 0) return true;
+
+    const disputeEvents = laterEvents.filter((row) =>
+      row.eventType.startsWith("dispute."),
+    );
+    if (disputeEvents.length === 0) return false;
+
+    let latestDispute:
+      | (typeof disputeEvents)[number]
+      | null = null;
+    for (const disputeEvent of disputeEvents) {
+      const timestamp = metadataString(disputeEvent.payload, "occurredAt");
+      if (!timestamp || !disputeEvent.providerEventId) return true;
+      if (!latestDispute) {
+        latestDispute = disputeEvent;
+        continue;
+      }
+      const latestTimestamp = metadataString(
+        latestDispute.payload,
+        "occurredAt",
+      );
+      if (!latestTimestamp) return true;
+      if (
+        compareEventOrder(
+          latestTimestamp,
+          latestDispute.providerEventId,
+          timestamp,
+          disputeEvent.providerEventId,
+        ) < 0
+      ) {
+        latestDispute = disputeEvent;
+      }
+    }
+    return latestDispute?.eventType !== "dispute.won";
+  })();
+  const originalSuccessEvents = laterEvents.filter(
+    (row) => row.eventType === "payment.succeeded",
+  );
+
+  const decision =
+    succeeded &&
+    !refundOrDisputeBlocksRecovery &&
+    originalSuccessEvents.length > 0
+      ? "PAID"
+      : "RECONCILIATION_REQUIRED";
+
+  for (const event of originalSuccessEvents) {
+    const existingPayload =
+      event.payload &&
+      typeof event.payload === "object" &&
+      !Array.isArray(event.payload)
+        ? (event.payload as Prisma.InputJsonObject)
+        : {};
+    await tx.billingEvent.update({
+      where: { id: event.id },
+      data: {
+        payload: {
+          ...existingPayload,
+          recovery: {
+            attemptedAt: recoveredAt.toISOString(),
+            decision,
+            ownershipValid,
+            validCart: validation.validCart,
+            validTax: validation.validTax,
+            validAmount: validation.validAmount,
+            discounted: validation.discounted,
+            receivedAmount: payment.total_amount,
+            receivedTax: validation.receivedTax,
+            preTaxAmount: validation.preTaxAmount,
+            receivedCurrency: payment.currency,
+            laterRefundOrDisputeBlocked: refundOrDisputeBlocksRecovery,
+            originalSuccessEventFound: true,
+          },
+        },
+      },
+    });
+  }
+
+  if (decision !== "PAID") return "RECONCILIATION_REQUIRED";
+
+  await tx.creditPackPurchase.update({
+    where: { id: purchase.id },
+    data: {
+      status: "PAID",
+      paidAt: recoveredAt,
+    },
+  });
+  return "PAID";
+}
+
 async function processPaymentEvent(
   tx: Transaction,
   eventId: string,
@@ -497,13 +738,7 @@ async function processPaymentEvent(
     paymentId,
   );
   if (!subscriptionId) {
-    await processCreditPackPayment(
-      tx,
-      eventId,
-      event,
-      eventRowId,
-      occurredAt,
-    );
+    await processCreditPackPayment(tx, eventId, event, eventRowId, occurredAt);
     return;
   }
 
@@ -605,10 +840,7 @@ async function processRefundEvent(
     },
   });
   if (creditPurchase) {
-    const customer = await getMappedCustomer(
-      tx,
-      refund.customer.customer_id,
-    );
+    const customer = await getMappedCustomer(tx, refund.customer.customer_id);
     if (customer.userId !== creditPurchase.userId) {
       throw new Error("Dodo credit-pack refund ownership does not match.");
     }
@@ -694,7 +926,10 @@ async function processRefundEvent(
       })
     : null;
   const customer = await getMappedCustomer(tx, refund.customer.customer_id);
-  if (customer.userId !== invoice.userId || subscription?.userId !== customer.userId) {
+  if (
+    customer.userId !== invoice.userId ||
+    subscription?.userId !== customer.userId
+  ) {
     throw new Error("Dodo refund ownership does not match.");
   }
 
@@ -774,10 +1009,7 @@ async function processCreditPackDisputeEvent(
   });
   if (!purchase) return;
 
-  const customer = await getMappedCustomer(
-    tx,
-    event.data.customer.customer_id,
-  );
+  const customer = await getMappedCustomer(tx, event.data.customer.customer_id);
   if (customer.userId !== purchase.userId) {
     throw new Error("Dodo credit-pack dispute ownership does not match.");
   }
@@ -797,13 +1029,7 @@ async function processCreditPackDisputeEvent(
   });
 
   if (
-    !(await isNewerEvent(
-      tx,
-      eventId,
-      eventTimestamp,
-      "paymentId",
-      paymentId,
-    ))
+    !(await isNewerEvent(tx, eventId, eventTimestamp, "paymentId", paymentId))
   ) {
     return;
   }
@@ -903,12 +1129,7 @@ export async function processDodoWebhookEvent(
   } else if (refundEvent) {
     await processRefundEvent(tx, eventId, refundEvent, eventRow.id, occurredAt);
   } else if (disputeEvent) {
-    await processCreditPackDisputeEvent(
-      tx,
-      eventId,
-      disputeEvent,
-      eventRow.id,
-    );
+    await processCreditPackDisputeEvent(tx, eventId, disputeEvent, eventRow.id);
   }
 
   await tx.billingEvent.update({

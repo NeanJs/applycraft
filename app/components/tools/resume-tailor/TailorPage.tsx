@@ -736,7 +736,7 @@ export default function TailorPage() {
                         <dd>{Math.max(0, operationCost.remaining ?? 0)} credits</dd>
                       </div>
                       <p className="text-right text-xs text-[var(--muted)]">
-                        Monthly credits refresh{" "}
+                        Included credits reset{" "}
                         {new Date(creditBalance.resetAt).toLocaleDateString("en-CA")}.
                       </p>
                     </>
@@ -755,7 +755,7 @@ export default function TailorPage() {
                 <p className="mt-3 text-sm font-medium text-red-700" role="alert">
                   You need {operationCost.shortfall} more credits for this selection.{" "}
                   <Link href="/pricing" className="underline focus-visible:outline focus-visible:outline-2">
-                    View plans
+                    View credit packs
                   </Link>
                 </p>
               )}

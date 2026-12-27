@@ -41,7 +41,6 @@ export default function DashboardUI({
   firstName: string;
   generations: Generation[];
   credits: {
-    planKey: "FREE" | "PRO";
     available: number;
     allowance: number;
     monthlyAvailable: number;
@@ -116,7 +115,7 @@ export default function DashboardUI({
         >
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand-cobalt)]">
-              {credits.planKey === "PRO" ? "Pro" : "Free"} plan
+              Credit balance
             </p>
             <p className="mt-1 text-2xl font-semibold text-[var(--brand-ink)]">
               {credits.available}{" "}
@@ -125,14 +124,14 @@ export default function DashboardUI({
               </span>
             </p>
             <p className="mt-1 text-xs text-[var(--muted)]">
-              {credits.monthlyAvailable} monthly · {credits.purchasedAvailable} purchased
+              {credits.monthlyAvailable} included · {credits.purchasedAvailable} purchased
             </p>
           </div>
           <div className="min-w-0 flex-1 sm:max-w-xs">
             <div
               className="h-2 overflow-hidden rounded-full bg-[var(--brand-warm-white)]"
               role="progressbar"
-              aria-label="Monthly AI credits used"
+              aria-label="Included AI credits used"
               aria-valuemin={0}
               aria-valuemax={credits.allowance}
               aria-valuenow={Math.min(
@@ -155,14 +154,14 @@ export default function DashboardUI({
               />
             </div>
             <p className="mt-2 text-xs text-[var(--muted)]">
-              Refreshes {credits.resetAt.toLocaleDateString("en-CA")}
+              Included credits reset {credits.resetAt.toLocaleDateString("en-CA")}
             </p>
           </div>
           <Link
             href="/billing"
             className="text-sm font-semibold text-[var(--brand-cobalt)] hover:underline"
           >
-            View plan &amp; credits
+            View credits &amp; packs
           </Link>
         </section>
 
