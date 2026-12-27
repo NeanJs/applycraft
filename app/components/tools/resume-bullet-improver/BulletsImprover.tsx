@@ -14,6 +14,7 @@ import ToolForm from "@/app/components/tools/ToolForm";
 import ResumeInput from "@/app/components/tools/ResumeInput";
 import JobDescriptionInput from "@/app/components/tools/JobDescriptionInput";
 import GenerateButton from "@/app/components/tools/GenerateButton";
+import GenerationPreferenceControls from "@/app/components/tools/GenerationPreferenceControls";
 import LoadingProgress, {
   LoadingStep,
 } from "@/app/components/tools/LoadingProgress";
@@ -29,6 +30,12 @@ import {
   SAMPLE_JOB_DESCRIPTION_TEXT,
   SAMPLE_RESUME_TEXT,
 } from "@/app/constant/toolSamples";
+import {
+  BULLET_PREFERENCES,
+  DEFAULT_BULLET_PREFERENCES,
+  MAX_GENERATION_CONTEXT_CHARS,
+  type BulletGenerationPreferences,
+} from "@/app/lib/ai/generator-preferences";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -58,6 +65,9 @@ export default function ImprovedBulletsPage() {
   const [showSignupCTA, setShowSignupCTA] = useState(false);
   const [dismissedCTA, setDismissedCTA] = useState(false);
   const [showJD, setShowJD] = useState(false);
+  const [preferences, setPreferences] = useState<BulletGenerationPreferences>(
+    DEFAULT_BULLET_PREFERENCES,
+  );
 
   const { isSignedIn } = useUser();
 
@@ -68,6 +78,7 @@ export default function ImprovedBulletsPage() {
         resume,
         ...(showJD && jobDescription.trim() ? { jobDescription } : {}),
         mode: TAILOR_MODES.BULLET_IMPROVER,
+        generationPreferences: preferences,
       }),
       validate: () => {
         if (!resume.trim()) return "Please paste your resume.";
@@ -196,14 +207,40 @@ export default function ImprovedBulletsPage() {
           ),
         ]}
         cta={
-          <GenerateButton
-            onClick={generate}
-            disabled={loading || uploadingPdf || !hasResume}
-            loading={loading}
-            label="Improve bullets →"
-            loadingLabel="Rewriting…"
-            hint={!hasResume ? "Paste your resume to unlock improved bullets." : undefined}
-          />
+          <div className="space-y-4">
+            <GenerationPreferenceControls
+              idPrefix="bullet-improver"
+              preferences={preferences}
+              toneOptions={BULLET_PREFERENCES.tones}
+              lengthOptions={BULLET_PREFERENCES.lengths}
+              emphasisOptions={BULLET_PREFERENCES.emphases}
+              onToneChange={(tone) =>
+                setPreferences((current) => ({ ...current, tone }))
+              }
+              onLengthChange={(length) =>
+                setPreferences((current) => ({ ...current, length }))
+              }
+              onEmphasisChange={(emphasis) =>
+                setPreferences((current) => ({ ...current, emphasis }))
+              }
+              onAdditionalContextChange={(additionalContext) =>
+                setPreferences((current) => ({
+                  ...current,
+                  additionalContext,
+                }))
+              }
+              maxContextChars={MAX_GENERATION_CONTEXT_CHARS}
+              disabled={loading}
+            />
+            <GenerateButton
+              onClick={generate}
+              disabled={loading || uploadingPdf || !hasResume}
+              loading={loading}
+              label="Improve bullets →"
+              loadingLabel="Rewriting…"
+              hint={!hasResume ? "Paste your resume to unlock improved bullets." : undefined}
+            />
+          </div>
         }
         tips={
           !loading && !result ? (

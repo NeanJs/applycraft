@@ -45,23 +45,12 @@ export const metadata: Metadata = {
   },
 
   icons: {
-    icon: [
-      {
-        url: "/favicon.ico",
-        type: "image/svg+xml",
-      },
-      {
-        url: "/favicon.ico",
-        sizes: "32x32",
-        type: "image/svg+xml",
-      },
-    ],
-
+    icon: [{ url: "/logo-180.png", sizes: "180x180", type: "image/png" }],
     apple: [
       {
-        url: "/favicon.ico",
+        url: "/logo-180.png",
         sizes: "180x180",
-        type: "image/svg+xml",
+        type: "image/png",
       },
     ],
   },

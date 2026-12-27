@@ -18,9 +18,9 @@ The existing subscription resolver remains authoritative for subscription access
 
 ## Credit accounting
 
-AI credit periods are calendar months in UTC. Each period has an allowance, used credits, reserved credits, and unique user/period identity.
+AI credit periods are calendar months in UTC. Each period has an allowance, used credits, reserved credits, and unique user/period identity. Purchased credit grants are tracked separately and do not expire. Reservations spend monthly credits first, then purchased grants oldest-first; each transaction records its allocation sources so consumption and refunds settle the same counters.
 
-AI transactions are unique per `(userId, idempotencyKey)`. A transaction starts `RESERVED`, moves to `CONSUMED` after a successful generation, or `REFUNDED` after a post-reservation failure. The period counters are updated transactionally. Reservation uses an update guard and unique transaction key to prevent concurrent overspending and duplicate charges.
+AI transactions are unique per `(userId, idempotencyKey)`. A transaction starts `RESERVED`, moves to `CONSUMED` after a successful generation, or `REFUNDED` after a post-reservation failure. Monthly and purchased counters plus source allocations update in one transaction. Reservation uses guarded counter updates and the unique transaction key to prevent concurrent overspending and duplicate charges. Purchased pack records become spendable only after a verified Dodo payment webhook; refund/dispute outcomes can block remaining credits and flag already-used balances for reconciliation.
 
 Credit weights:
 
@@ -34,9 +34,13 @@ Anonymous generation continues to use the existing IP rate limit and does not co
 
 ## Migration and deployment
 
-The migration is:
+The billing-schema migration is:
 
 `prisma/migrations/20261130000000_add_billing_plans_and_ai_credits/migration.sql`
+
+The additive purchased-credit ledger migration is:
+
+`prisma/migrations/20261223000000_add_purchased_credit_ledger/migration.sql`
 
 Local validation:
 
@@ -58,4 +62,8 @@ Do not run production migration or seed commands from this environment until dat
 
 ## Payment readiness
 
-The repository contains provider-independent subscription, customer, invoice, and billing-event schema fields. No provider adapter, checkout, webhook secret, fake success flow, card collection, or provider checkout is implemented. Only a valid server-verified provider subscription may later grant Pro entitlement.
+ApplyCraft uses Dodo Payments hosted checkout. The server maps the allowlisted `PRO_MONTHLY` and `PRO_ANNUAL` keys to environment-configured product IDs; the client cannot provide a product ID or price. Checkout redirects do not grant access. A signed Dodo webhook must map to a locally stored billing customer and update a subscription record before the existing entitlement resolver can return Pro.
+
+Subscription renewals update the existing subscription period and do not write AI credit allowances. The credit ledger continues to set one allowance for each UTC calendar month through its unique `(userId, periodStart)` key. Scheduled cancellations preserve access until `currentPeriodEnd`; past-due, expired, failed, and fully refunded current-period subscriptions follow the existing fail-closed entitlement policy. Webhook delivery IDs are stored in `BillingEvent`; event receipt and state changes commit in one serializable transaction.
+
+See [Dodo Payments integration setup](./dodo-payments-integration.md) for environment variables, test/live configuration, webhook events, and dashboard setup. The purchased-credit ledger migration must be reviewed and verified against a reachable non-production database before release; it has not been applied by this integration work.

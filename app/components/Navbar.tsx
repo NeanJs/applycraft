@@ -25,12 +25,11 @@ export default async function Navbar() {
           className="group flex items-center gap-2.5"
         >
           <Image
-            src={"/logo.ico"}
+            src="/logo-180.png"
             className="h-9 w-9 rounded-lg border border-[var(--line)]/80 bg-white p-1 shadow-sm"
-            alt="ApplyCraft"
-            width={100}
-            unoptimized
-            height={100}
+            alt=""
+            width={72}
+            height={72}
           />
           <span className="text-sm tracking-tight text-[var(--brand-ink)]">
             <strong>Apply</strong>Craft

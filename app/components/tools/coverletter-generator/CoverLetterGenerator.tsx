@@ -18,11 +18,20 @@ import LoadingProgress, {
   LoadingStep,
 } from "@/app/components/tools/LoadingProgress";
 import ResultPanel from "@/app/components/tools/ResultPanel";
+import GenerationPreferenceControls from "@/app/components/tools/GenerationPreferenceControls";
 
 import { useToolEngine } from "@/app/hooks/useToolEngine";
 import SignUpCTA from "@/app/components/misc/SignUpCTA";
 import { TAILOR_MODES } from "@/app/lib/ai/prompts/modes/modes";
 import CoverLetter from "@/app/components/tools/CoverLetter";
+import {
+  COVER_LETTER_EMPHASES,
+  COVER_LETTER_LENGTHS,
+  COVER_LETTER_TONES,
+  DEFAULT_COVER_LETTER_PREFERENCES,
+  MAX_COVER_LETTER_CONTEXT_CHARS,
+  type CoverLetterPreferences,
+} from "@/app/lib/ai/cover-letter-options";
 
 import { CoverLetterResult } from "@/app/types/tailor";
 import AnonStickyCTA from "@/app/components/misc/StickyCTA";
@@ -55,6 +64,9 @@ export default function CoverLetterPage() {
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [showSignupCTA, setShowSignupCTA] = useState(false);
   const [dismissedCTA, setDismissedCTA] = useState(false);
+  const [preferences, setPreferences] = useState<CoverLetterPreferences>(
+    DEFAULT_COVER_LETTER_PREFERENCES,
+  );
 
   const { isSignedIn } = useUser();
 
@@ -65,6 +77,7 @@ export default function CoverLetterPage() {
         resume,
         jobDescription,
         mode: TAILOR_MODES.COVER_LETTER_ONLY,
+        generationPreferences: preferences,
       }),
       validate: () => {
         if (!resume.trim()) return "Please paste your resume.";
@@ -167,14 +180,40 @@ export default function CoverLetterPage() {
           />,
         ]}
         cta={
-          <GenerateButton
-            onClick={generate}
-            disabled={loading || uploadingPdf || !hasResume || !hasJD}
-            loading={loading}
-            label="Write cover letter →"
-            loadingLabel="Writing…"
-            hint={!hasResume || !hasJD ? "Paste your resume and a job description to unlock the letter." : undefined}
-          />
+          <div className="space-y-4">
+            <GenerationPreferenceControls
+              idPrefix="cover-letter-generator"
+              preferences={preferences}
+              toneOptions={COVER_LETTER_TONES}
+              lengthOptions={COVER_LETTER_LENGTHS}
+              emphasisOptions={COVER_LETTER_EMPHASES}
+              onToneChange={(tone) =>
+                setPreferences((current) => ({ ...current, tone }))
+              }
+              onLengthChange={(length) =>
+                setPreferences((current) => ({ ...current, length }))
+              }
+              onEmphasisChange={(emphasis) =>
+                setPreferences((current) => ({ ...current, emphasis }))
+              }
+              onAdditionalContextChange={(additionalContext) =>
+                setPreferences((current) => ({
+                  ...current,
+                  additionalContext,
+                }))
+              }
+              maxContextChars={MAX_COVER_LETTER_CONTEXT_CHARS}
+              disabled={loading}
+            />
+            <GenerateButton
+              onClick={generate}
+              disabled={loading || uploadingPdf || !hasResume || !hasJD}
+              loading={loading}
+              label="Write cover letter →"
+              loadingLabel="Writing…"
+              hint={!hasResume || !hasJD ? "Paste your resume and a job description to unlock the letter." : undefined}
+            />
+          </div>
         }
         tips={
           !loading && !result ? (

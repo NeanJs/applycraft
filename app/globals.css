@@ -5,7 +5,7 @@
   --background: #f3f6fb;
   --foreground: #172033;
   --surface: #ffffff;
-  --muted: #667085;
+  --muted: #5b6577;
   --line: #dce3ed;
   --brand-cobalt: #2857ec;
   --brand-cobalt-hover: #2148c7;
@@ -117,7 +117,7 @@ html[data-theme="dark"] [data-color-theme="light"] {
   --background: #ffffff;
   --foreground: #172033;
   --surface: #ffffff;
-  --muted: #667085;
+  --muted: #5b6577;
   --line: #dce3ed;
   --brand-ink: #172033;
   --brand-warm-white: #f3f6fb;

@@ -9,6 +9,11 @@ import {
   MAX_RESUME_CHARS,
   validateTailorOutput,
 } from "./quality";
+import {
+  getGeneratorPreferenceInstructions,
+  getGeneratorPreferenceMode,
+  type GeneratorPreferences,
+} from "./generator-preferences";
 
 export class TailorInputLengthError extends Error {
   constructor(message: string) {
@@ -29,11 +34,13 @@ export async function runTailorEngine({
   jobDescription,
   mode = "full_optimizer",
   includeCoverLetter = true,
+  generationPreferences,
 }: {
   resume: string;
   jobDescription: string;
   mode?: TailorMode;
   includeCoverLetter?: boolean;
+  generationPreferences?: GeneratorPreferences;
 }) {
   if (resume.length > MAX_RESUME_CHARS) {
     throw new TailorInputLengthError(
@@ -50,12 +57,18 @@ export async function runTailorEngine({
 
   const modePrompt = config.prompt;
 
-  const systemPrompt = `${BASE_SYSTEM_PROMPT}\n---\n${modePrompt}`;
+  const preferenceMode = getGeneratorPreferenceMode(mode);
+  const preferenceInstructions =
+    generationPreferences && preferenceMode
+      ? `\n---\n${getGeneratorPreferenceInstructions(preferenceMode)}`
+      : "";
+  const systemPrompt = `${BASE_SYSTEM_PROMPT}\n---\n${modePrompt}${preferenceInstructions}`;
 
   const payload = {
     includeCoverLetter,
     resume,
     jobDescription,
+    ...(generationPreferences ? { generationPreferences } : {}),
   };
 
   const response = await callClaude({
@@ -70,7 +83,18 @@ export async function runTailorEngine({
   });
 
   const parsed = parseClaudeResponse(response);
-  const data = validateTailorOutput(mode, parsed, resume, jobDescription);
+  const data = validateTailorOutput(
+    mode,
+    parsed,
+    resume,
+    jobDescription,
+    mode === "cover_letter_only"
+      ? generationPreferences?.additionalContext
+      : undefined,
+  );
+  if (mode === "full_optimizer" && !includeCoverLetter) {
+    data.coverLetter = "";
+  }
   const usage = {
     inputTokens: response.usage.input_tokens,
     outputTokens: response.usage.output_tokens,

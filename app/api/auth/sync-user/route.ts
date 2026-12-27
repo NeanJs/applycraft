@@ -48,11 +48,9 @@ export async function POST() {
 
     // Never silently merge or overwrite different accounts.
     if (existingEmailUser && existingEmailUser.clerkId !== userId) {
-      console.error("Account sync conflict:", {
-        email,
-        incomingClerkId: userId,
-        existingClerkId: existingEmailUser.clerkId,
-      });
+      console.warn(
+        "Account sync conflict detected; manual account verification is required.",
+      );
 
       return NextResponse.json(
         {

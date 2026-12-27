@@ -2,6 +2,9 @@ import { prisma } from "@/app/lib/prisma";
 import { currentUser } from "@clerk/nextjs/server";
 import DashboardUI from "@/app/components/dashboard/DashboardUI";
 import { JobApplicationStatus } from "@prisma/client";
+import AccountSyncNotice from "@/app/components/workspace/AccountSyncNotice";
+import { syncUser } from "@/app/lib/sync-user";
+import { getCreditStatus } from "@/app/lib/billing/credits";
 
 async function getResumes(userId: string) {
   return prisma.resume.findMany({
@@ -104,28 +107,22 @@ async function getApplicationDashboardData(userId: string) {
   };
 }
 
-export async function getDbUser(clerkId: string) {
-  return prisma.user.findUnique({
-    where: { clerkId },
-  });
-}
-
 export default async function DashboardPage() {
   const clerkUser = await currentUser();
 
-  if (!clerkUser) return null;
+  if (!clerkUser) return <AccountSyncNotice />;
 
-  const dbUser = await getDbUser(clerkUser.id);
+  const dbUser = await syncUser();
 
   if (!dbUser) {
-    console.log("Error Occured");
-    return null;
+    return <AccountSyncNotice />;
   }
 
-  const [resumes, generations, applicationData] = await Promise.all([
+  const [resumes, generations, applicationData, credits] = await Promise.all([
     getResumes(dbUser.id),
     getRecentGenerations(dbUser.id),
     getApplicationDashboardData(dbUser.id),
+    getCreditStatus(dbUser.id),
   ]);
 
   const firstName = clerkUser?.firstName ?? "there";
@@ -139,6 +136,15 @@ export default async function DashboardPage() {
         followUps={applicationData.followUps}
         upcomingInterviews={applicationData.upcomingInterviews}
         firstName={firstName ?? "there"}
+        credits={{
+          available: credits.available,
+          allowance: credits.allowance,
+          monthlyAvailable: credits.monthlyAvailable,
+          purchasedAvailable: credits.purchasedAvailable,
+          monthlyUsed: credits.monthlyUsed,
+          monthlyReserved: credits.monthlyReserved,
+          resetAt: credits.resetAt,
+        }}
       />
     </>
   );

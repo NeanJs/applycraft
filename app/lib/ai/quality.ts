@@ -100,11 +100,13 @@ function requireStringArray(value: unknown, label: string): string[] {
 }
 
 function tokenize(value: string): string[] {
-  return normalizeTechnicalTerms(value)
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .match(/[a-z0-9]+/g)
-    ?.filter((token) => !STOP_WORDS.has(token)) ?? [];
+  return (
+    normalizeTechnicalTerms(value)
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .match(/[a-z0-9]+/g)
+      ?.filter((token) => !STOP_WORDS.has(token)) ?? []
+  );
 }
 
 function normalizedPhrase(value: string): string {
@@ -128,14 +130,19 @@ function normalizeTechnicalTerms(value: string): string {
 
 function phraseIsInSource(phrase: string, source: string): boolean {
   const normalized = normalizedPhrase(phrase);
-  return normalized.length > 0 && ` ${normalizedPhrase(source)} `.includes(` ${normalized} `);
+  return (
+    normalized.length > 0 &&
+    ` ${normalizedPhrase(source)} `.includes(` ${normalized} `)
+  );
 }
 
 function tokenCoverage(requirement: string, resume: string): number {
   const tokens = [...new Set(tokenize(requirement))];
   if (!tokens.length) return 0;
   const resumeTokens = new Set(tokenize(resume));
-  return tokens.filter((token) => resumeTokens.has(token)).length / tokens.length;
+  return (
+    tokens.filter((token) => resumeTokens.has(token)).length / tokens.length
+  );
 }
 
 function validateRequirements(
@@ -199,10 +206,7 @@ function validateRequirements(
       status = "missing_evidence";
     } else {
       const coverage = tokenCoverage(requirement, supportingEvidence);
-      status =
-        coverage >= 0.75
-          ? "strong_match"
-          : "partial_match";
+      status = coverage >= 0.75 ? "strong_match" : "partial_match";
     }
 
     requirements.push({
@@ -235,10 +239,7 @@ function weightedCoverage(requirements: JobRequirement[]): number {
         : requirement.status === "partial_match"
           ? 0.5
           : 0;
-    return (
-      total +
-      match * (requirement.importance === "required" ? 2 : 1)
-    );
+    return total + match * (requirement.importance === "required" ? 2 : 1);
   }, 0);
 
   return Math.round((matchedWeight / totalWeight) * 100);
@@ -253,9 +254,7 @@ function scoreStructure(resume: string): number {
     /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i.test(resume) ||
       /\b(?:\+?\d[\d(). -]{7,}\d)\b/.test(resume),
   ];
-  return Math.round(
-    (checks.filter(Boolean).length / checks.length) * 100,
-  );
+  return Math.round((checks.filter(Boolean).length / checks.length) * 100);
 }
 
 function scoreReadability(resume: string): number {
@@ -274,9 +273,13 @@ function scoreReadability(resume: string): number {
 
 function scoreRoleMatch(requirements: JobRequirement[]): number {
   const roleRequirements = requirements.filter((requirement) =>
-    ["responsibility", "experience", "seniority"].includes(requirement.category),
+    ["responsibility", "experience", "seniority"].includes(
+      requirement.category,
+    ),
   );
-  return weightedCoverage(roleRequirements.length ? roleRequirements : requirements);
+  return weightedCoverage(
+    roleRequirements.length ? roleRequirements : requirements,
+  );
 }
 
 function resumeDataToText(resume: Record<string, unknown>): string {
@@ -285,7 +288,9 @@ function resumeDataToText(resume: Record<string, unknown>): string {
         .filter(isRecord)
         .flatMap((skill) =>
           Array.isArray(skill.items)
-            ? skill.items.filter((item): item is string => typeof item === "string")
+            ? skill.items.filter(
+                (item): item is string => typeof item === "string",
+              )
             : [],
         )
         .join(", ")
@@ -293,29 +298,30 @@ function resumeDataToText(resume: Record<string, unknown>): string {
   const experience = Array.isArray(resume.experience)
     ? resume.experience
         .filter(isRecord)
-        .map((job) =>
-          [
-            job.title,
-            job.company,
-            job.location,
-            job.startDate,
-            job.endDate,
-          ]
-            .filter((item): item is string => typeof item === "string")
-            .join(" ") +
-          (Array.isArray(job.bullets)
-            ? `\n${job.bullets
-                .filter((bullet): bullet is string => typeof bullet === "string")
-                .map((bullet) => `- ${bullet}`)
-                .join("\n")}`
-            : ""),
+        .map(
+          (job) =>
+            [job.title, job.company, job.location, job.startDate, job.endDate]
+              .filter((item): item is string => typeof item === "string")
+              .join(" ") +
+            (Array.isArray(job.bullets)
+              ? `\n${job.bullets
+                  .filter(
+                    (bullet): bullet is string => typeof bullet === "string",
+                  )
+                  .map((bullet) => `- ${bullet}`)
+                  .join("\n")}`
+              : ""),
         )
         .join("\n")
     : "";
   const education = Array.isArray(resume.education)
     ? resume.education
         .filter(isRecord)
-        .map((item) => Object.values(item).filter((value): value is string => typeof value === "string").join(" "))
+        .map((item) =>
+          Object.values(item)
+            .filter((value): value is string => typeof value === "string")
+            .join(" "),
+        )
         .join("\n")
     : "";
   const projects = Array.isArray(resume.projects)
@@ -330,7 +336,9 @@ function resumeDataToText(resume: Record<string, unknown>): string {
         .join("\n")
     : "";
   const certifications = Array.isArray(resume.certifications)
-    ? resume.certifications.filter((item): item is string => typeof item === "string").join("\n")
+    ? resume.certifications
+        .filter((item): item is string => typeof item === "string")
+        .join("\n")
     : "";
 
   return [
@@ -360,10 +368,9 @@ export function scoreResumeAgainstJob(
 ) {
   const scoredRequirements = requirements.map((requirement) => {
     const coverage = tokenCoverage(requirement.requirement, resume);
-    const status: RequirementStatus =
-      useEvidenceStatus
-        ? requirement.status
-        : requirement.applicability === "not_applicable"
+    const status: RequirementStatus = useEvidenceStatus
+      ? requirement.status
+      : requirement.applicability === "not_applicable"
         ? "not_applicable"
         : coverage >= 0.75
           ? "strong_match"
@@ -391,7 +398,14 @@ export function scoreResumeAgainstJob(
 
 function validateResumeData(value: unknown): Record<string, unknown> {
   const resume = requireRecord(value, "optimizedResume");
-  for (const key of ["name", "title", "email", "phone", "location", "summary"]) {
+  for (const key of [
+    "name",
+    "title",
+    "email",
+    "phone",
+    "location",
+    "summary",
+  ]) {
     requireString(resume[key], `optimizedResume.${key}`, { allowEmpty: true });
   }
   if (
@@ -412,13 +426,25 @@ function validateResumeData(value: unknown): Record<string, unknown> {
     requireStringArray(item.items, `optimizedResume.skills[${index}].items`);
   }
   for (const [index, experience] of resume.experience.entries()) {
-    const item = requireRecord(experience, `optimizedResume.experience[${index}]`);
-    for (const key of ["company", "title", "location", "startDate", "endDate"]) {
+    const item = requireRecord(
+      experience,
+      `optimizedResume.experience[${index}]`,
+    );
+    for (const key of [
+      "company",
+      "title",
+      "location",
+      "startDate",
+      "endDate",
+    ]) {
       requireString(item[key], `optimizedResume.experience[${index}].${key}`, {
         allowEmpty: true,
       });
     }
-    requireStringArray(item.bullets, `optimizedResume.experience[${index}].bullets`);
+    requireStringArray(
+      item.bullets,
+      `optimizedResume.experience[${index}].bullets`,
+    );
     if ((item.bullets as string[]).length > 4) {
       throw new AIOutputValidationError(
         `optimizedResume.experience[${index}] has more than four bullets.`,
@@ -426,7 +452,10 @@ function validateResumeData(value: unknown): Record<string, unknown> {
     }
   }
   for (const [index, education] of resume.education.entries()) {
-    const item = requireRecord(education, `optimizedResume.education[${index}]`);
+    const item = requireRecord(
+      education,
+      `optimizedResume.education[${index}]`,
+    );
     for (const key of ["institution", "degree", "field", "graduationDate"]) {
       requireString(item[key], `optimizedResume.education[${index}].${key}`, {
         allowEmpty: true,
@@ -435,16 +464,22 @@ function validateResumeData(value: unknown): Record<string, unknown> {
   }
   if (resume.projects !== undefined) {
     if (!Array.isArray(resume.projects) || resume.projects.length > 30) {
-      throw new AIOutputValidationError("optimizedResume.projects must be an array.");
+      throw new AIOutputValidationError(
+        "optimizedResume.projects must be an array.",
+      );
     }
     for (const [index, project] of resume.projects.entries()) {
       const item = requireRecord(project, `optimizedResume.projects[${index}]`);
       requireString(item.name, `optimizedResume.projects[${index}].name`, {
         allowEmpty: true,
       });
-      requireString(item.description, `optimizedResume.projects[${index}].description`, {
-        allowEmpty: true,
-      });
+      requireString(
+        item.description,
+        `optimizedResume.projects[${index}].description`,
+        {
+          allowEmpty: true,
+        },
+      );
       requireStringArray(
         item.technologies,
         `optimizedResume.projects[${index}].technologies`,
@@ -468,7 +503,9 @@ function validateResumeData(value: unknown): Record<string, unknown> {
   }
   for (const key of ["linkedin", "github", "website"]) {
     if (resume[key] !== undefined) {
-      requireString(resume[key], `optimizedResume.${key}`, { allowEmpty: true });
+      requireString(resume[key], `optimizedResume.${key}`, {
+        allowEmpty: true,
+      });
     }
   }
   if (resume.certifications !== undefined) {
@@ -506,7 +543,10 @@ function validateSourceBackedResumeFields(
   for (const skill of optimizedResume.skills as Record<string, unknown>[]) {
     skill.items = sourceBackedStrings(skill.items);
   }
-  for (const experience of optimizedResume.experience as Record<string, unknown>[]) {
+  for (const experience of optimizedResume.experience as Record<
+    string,
+    unknown
+  >[]) {
     for (const key of [
       "company",
       "title",
@@ -517,12 +557,25 @@ function validateSourceBackedResumeFields(
       experience[key] = sourceBackedString(experience[key]);
     }
   }
-  for (const education of optimizedResume.education as Record<string, unknown>[]) {
-    for (const key of ["institution", "degree", "field", "graduationDate", "gpa", "honors"]) {
+  for (const education of optimizedResume.education as Record<
+    string,
+    unknown
+  >[]) {
+    for (const key of [
+      "institution",
+      "degree",
+      "field",
+      "graduationDate",
+      "gpa",
+      "honors",
+    ]) {
       if (key in education) education[key] = sourceBackedString(education[key]);
     }
   }
-  for (const project of (optimizedResume.projects ?? []) as Record<string, unknown>[]) {
+  for (const project of (optimizedResume.projects ?? []) as Record<
+    string,
+    unknown
+  >[]) {
     project.name = sourceBackedString(project.name);
     project.technologies = sourceBackedStrings(project.technologies);
   }
@@ -609,9 +662,10 @@ function validateJobMetadata(
     ["companyName", labeledCompanyName],
   ] as const) {
     const value = job[key] as string;
-    job[key] = value.trim() && phraseIsInSource(value, jobDescription)
-      ? value.trim()
-      : fallback;
+    job[key] =
+      value.trim() && phraseIsInSource(value, jobDescription)
+        ? value.trim()
+        : fallback;
   }
 }
 
@@ -626,7 +680,9 @@ function validateAllowedKeys(
   result: Record<string, unknown>,
   allowedKeys: string[],
 ): void {
-  const unexpected = Object.keys(result).filter((key) => !allowedKeys.includes(key));
+  const unexpected = Object.keys(result).filter(
+    (key) => !allowedKeys.includes(key),
+  );
   if (unexpected.length) {
     throw new AIOutputValidationError(
       `Unexpected model output fields: ${unexpected.join(", ")}.`,
@@ -639,6 +695,7 @@ export function validateTailorOutput(
   value: unknown,
   resume: string,
   jobDescription: string,
+  additionalContext = "",
 ): Record<string, unknown> {
   const result = requireRecord(value, "Model output");
 
@@ -659,7 +716,9 @@ export function validateTailorOutput(
     validateJobMetadata(result, jobDescription, true);
     const optimizedResume = validateResumeData(result.optimizedResume);
     validateSourceBackedResumeFields(optimizedResume, resume);
-    if (!["corporate", "startup", "leadership"].includes(String(result.jobType))) {
+    if (
+      !["corporate", "startup", "leadership"].includes(String(result.jobType))
+    ) {
       throw new AIOutputValidationError("jobType is invalid.");
     }
     requireStringArray(result.changesMade, "changesMade");
@@ -734,15 +793,23 @@ export function validateTailorOutput(
       requireString(item.company, `experiences[${index}].company`, {
         allowEmpty: true,
       });
-      requireString(item.role, `experiences[${index}].role`, { allowEmpty: true });
-      requireStringArray(item.improvedBullets, `experiences[${index}].improvedBullets`);
+      requireString(item.role, `experiences[${index}].role`, {
+        allowEmpty: true,
+      });
+      requireStringArray(
+        item.improvedBullets,
+        `experiences[${index}].improvedBullets`,
+      );
     }
     result.experiences = sanitizeUnsupportedNumbers(result.experiences, resume);
   } else {
     validateAllowedKeys(result, ["job", "coverLetter"]);
     validateJobMetadata(result, jobDescription, true);
     requireString(result.coverLetter, "coverLetter");
-    result.coverLetter = sanitizeUnsupportedNumbers(result.coverLetter, resume);
+    result.coverLetter = sanitizeUnsupportedNumbers(
+      result.coverLetter,
+      `${resume}\n${additionalContext}`,
+    );
   }
 
   return result;

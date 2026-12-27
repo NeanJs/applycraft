@@ -2,6 +2,7 @@ import {
   BriefcaseBusiness,
   ChartNoAxesColumn,
   ClipboardCheck,
+  CreditCard,
   FileStack,
   FileText,
   LayoutDashboard,
@@ -86,6 +87,7 @@ const featureNavigation: FeatureNavigation[] = [
 export const workspacePrimaryLinks: NavigationLink[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/resume-studio", label: "Resume Studio", icon: FileStack },
+  { href: "/billing", label: "Credits & Billing", icon: CreditCard },
   ...featureNavigation
     .filter(({ group }) => group === "primary")
     .map(({ workspaceHref: href, label, icon }) => ({ href, label, icon })),

@@ -4,7 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
-import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import {
+  CreditCard,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 
 import ThemeToggle from "./ThemeToggle";
@@ -76,9 +82,8 @@ export default function DashboardSidebar({
           title={compact ? "ApplyCraft" : undefined}
         >
           <Image
-            src="/logo.ico"
+            src="/logo-180.png"
             alt=""
-            unoptimized
             width={36}
             height={36}
             className="rounded-lg border border-[var(--line)] bg-white p-1"
@@ -117,6 +122,25 @@ export default function DashboardSidebar({
             </div>
           )}
         </nav>
+
+        {isSignedIn && (
+          <div
+            className={`border-t border-[var(--line)] ${compact ? "p-2" : "p-4"}`}
+          >
+            <Link
+              href="/billing"
+              onClick={() => setMobileOpen(false)}
+              aria-label={compact ? "Buy credit packs" : undefined}
+              title={compact ? "Buy credit packs" : undefined}
+              className={`flex items-center justify-center gap-2 rounded-xl bg-[var(--brand-cobalt)] py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-cobalt-hover)] ${
+                compact ? "px-1" : "px-3"
+              }`}
+            >
+              <CreditCard size={16} aria-hidden="true" />
+              {!compact && "Buy credit packs"}
+            </Link>
+          </div>
+        )}
 
         {workspaceShell && onToggleCollapsed && (
           <div className="hidden border-t border-[var(--line)] p-3 md:block">
@@ -183,7 +207,7 @@ export default function DashboardSidebar({
           href={isSignedIn ? "/dashboard" : "/"}
           className="flex items-center gap-2"
         >
-          <Image src="/logo.ico" alt="" width={30} height={30} unoptimized />
+          <Image src="/logo-180.png" alt="" width={30} height={30} />
           <span className="text-sm font-semibold text-[var(--brand-ink)]">
             ApplyCraft
           </span>
