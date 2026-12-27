@@ -23,6 +23,26 @@ function isCreditPackKey(value: unknown): value is DodoCreditPackKey {
   return value === "starter" || value === "plus" || value === "pro";
 }
 
+type CheckoutFailureStage =
+  | "createPurchase"
+  | "createCheckoutUrl"
+  | "cancellation after failure";
+
+function logCheckoutFailure(
+  request: Request,
+  stage: CheckoutFailureStage,
+  error: unknown,
+) {
+  const isError = error instanceof Error;
+  console.error("[DODO CREDIT PACK CHECKOUT ERROR]", {
+    stage,
+    name: isError ? error.name : typeof error,
+    message: isError ? error.message : "Non-Error thrown",
+    stack: isError ? error.stack : undefined,
+    requestId: request.headers.get("x-vercel-id") ?? undefined,
+  });
+}
+
 export function createDodoCreditPackCheckoutHandler(
   dependencies: CreditPackCheckoutDependencies,
 ) {
@@ -56,19 +76,24 @@ export function createDodoCreditPackCheckoutHandler(
     }
 
     let purchase: { id: string } | null = null;
+    let stage: CheckoutFailureStage = "createPurchase";
     try {
       purchase = await dependencies.createPurchase(user, productKey);
+      stage = "createCheckoutUrl";
       const checkoutUrl = await dependencies.createCheckoutUrl(
         user,
         purchase.id,
         productKey,
       );
       return Response.json({ checkoutUrl });
-    } catch {
+    } catch (error) {
+      logCheckoutFailure(request, stage, error);
       if (purchase) {
         try {
+          stage = "cancellation after failure";
           await dependencies.cancelPurchase(purchase.id);
-        } catch {
+        } catch (cancellationError) {
+          logCheckoutFailure(request, stage, cancellationError);
           return Response.json(
             { error: "Checkout could not start and its pending purchase needs review." },
             { status: 500 },
